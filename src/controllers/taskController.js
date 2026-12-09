@@ -3,13 +3,26 @@
 const Task = require('../models/Task');
 const Membre = require('../models/Membre');
 const { sendTaskAssignmentEmail } = require('../config/email');
+const { isValidTransition } = require('../services/stateMachine');
+
+const STATUTS_TACHE = ['créée', 'assignée', 'en-cours', 'en-révision', 'terminée', 'annulée'];
+// États finaux : une tâche « terminée » (acceptée) ou « annulée » est clôturée.
+const ETATS_FINAUX = ['terminée', 'annulée'];
+
+// « Accepter » / « Rejeter » : décision explicite de l'utilisateur. Ces deux
+// statuts sont atteignables depuis n'importe quel statut non final, ce qui ne
+// suit pas la machine à états (créée -> terminée serait refusé sinon).
+const estStatutDecision = (statut) => statut === 'terminée' || statut === 'annulée';
+
+// Statut demandé à la création (bouton Accepter / Rejeter de la fenêtre d'ajout).
+const statutDemande = (statut) => (STATUTS_TACHE.includes(statut) ? statut : null);
 
 // ============================================================
 // 1. CRÉER UNE TÂCHE (Tâche Normale)
 // ============================================================
 exports.createTask = async (req, res) => {
   try {
-    const { titre, description, deadline, membre, taskType, priority } = req.body;
+    const { titre, description, deadline, membre, taskType, priority, statut } = req.body;
 
     if (!titre || !deadline) {
       return res.status(400).json({
@@ -40,7 +53,7 @@ exports.createTask = async (req, res) => {
       type: taskTypeValue === 'media' ? 'Task Media' : 'Task Normale',
       priority: priority || 'moyenne',
       createdBy: req.userId,
-      statut: membre ? 'assignée' : 'créée'
+      statut: statutDemande(statut) || (membre ? 'assignée' : 'créée')
     });
 
     if (membreAssigne && membreAssigne.email) {
@@ -169,6 +182,13 @@ exports.updateTask = async (req, res) => {
       });
     }
 
+    if (req.body.statut && req.body.statut !== task.statut) {
+      const validation = isValidTransition('task', task.statut, req.body.statut);
+      if (!validation.valid) {
+        return res.status(400).json({ success: false, message: validation.message });
+      }
+    }
+
     if (req.body.statut === 'assignée' && req.body.membre) {
       const membreExists = await Membre.findById(req.body.membre);
       if (!membreExists) {
@@ -205,7 +225,51 @@ exports.updateTask = async (req, res) => {
 };
 
 // ============================================================
-// 5. DELETE TASK
+// 5. UPDATE TASK STATUS (avec machine à états)
+// ============================================================
+exports.updateTaskStatus = async (req, res) => {
+  try {
+    const { statut } = req.body;
+
+    const task = await Task.findById(req.params.id);
+    if (!task) {
+      return res.status(404).json({ success: false, message: 'Tâche non trouvée' });
+    }
+
+    if (task.createdBy.toString() !== req.userId && req.userRole !== 'President') {
+      return res.status(403).json({ success: false, message: 'Accès non autorisé' });
+    }
+
+    if (estStatutDecision(statut)) {
+      if (task.statut !== statut && (task.statut === 'terminée' || task.statut === 'annulée')) {
+        return res.status(400).json({
+          success: false,
+          message: `Transition impossible: ${task.statut} → ${statut}`
+        });
+      }
+    } else {
+      const validation = isValidTransition('task', task.statut, statut);
+      if (!validation.valid) {
+        return res.status(400).json({ success: false, message: validation.message });
+      }
+    }
+
+    task.statut = statut;
+    await task.save();
+
+    const updated = await Task.findById(req.params.id)
+      .populate('membre', 'nom prenom email')
+      .populate('createdBy', 'nom prenom email');
+
+    res.json({ success: true, message: 'Statut mis à jour', data: updated });
+  } catch (error) {
+    console.error('❌ Erreur updateTaskStatus:', error);
+    res.status(500).json({ success: false, message: 'Erreur serveur' });
+  }
+};
+
+// ============================================================
+// 6. DELETE TASK
 // ============================================================
 exports.deleteTask = async (req, res) => {
   try {
@@ -292,7 +356,7 @@ exports.addComment = async (req, res) => {
 // ============================================================
 exports.createTaskMedia = async (req, res) => {
   try {
-    const { titre, description, deadline, membre, priority } = req.body;
+    const { titre, description, deadline, membre, priority, statut } = req.body;
 
     if (!titre || !deadline) {
       return res.status(400).json({
@@ -321,7 +385,7 @@ exports.createTaskMedia = async (req, res) => {
       type: 'Task Media',
       priority: priority || 'moyenne',
       createdBy: req.userId,
-      statut: membre ? 'assignée' : 'créée'
+      statut: statutDemande(statut) || (membre ? 'assignée' : 'créée')
     });
 
     if (membreAssigne && membreAssigne.email) {
@@ -493,6 +557,20 @@ exports.getMediaCalendar = async (req, res) => {
 // ============================================================
 // 10. NOTIFIER UNE TÂCHE MÉDIA
 // ============================================================
+exports.getTaskStats = async (req, res) => {
+  try {
+    const [total, enCours, terminees] = await Promise.all([
+      Task.countDocuments(),
+      Task.countDocuments({ status: { $in: ['créée', 'assignée', 'en-cours', 'en-révision'] } }),
+      Task.countDocuments({ status: 'terminée' })
+    ]);
+    res.json({ success: true, data: { total, enCours, terminees } });
+  } catch (error) {
+    console.error('❌ Erreur getTaskStats:', error);
+    res.status(500).json({ success: false, message: 'Erreur serveur' });
+  }
+};
+
 exports.getTaskCount = async (req, res) => {
   try {
     const count = await Task.countDocuments();
@@ -507,7 +585,7 @@ exports.notifyMediaTasks = async (req, res) => {
   try {
     const { id } = req.params;
     
-    const task = await Task.findById(id).populate('membre', 'nom prenom email');
+    const task = await Task.findById(id).populate('membre', 'nom prenom email archiver');
     if (!task) {
       return res.status(404).json({
         success: false,
@@ -526,6 +604,13 @@ exports.notifyMediaTasks = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Aucun membre assigné à cette tâche'
+      });
+    }
+
+    if (task.membre.archiver) {
+      return res.status(403).json({
+        success: false,
+        message: 'Impossible de notifier ce membre : compte archivé'
       });
     }
 
