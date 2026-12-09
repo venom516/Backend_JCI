@@ -1,4 +1,4 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 const jwt = require('jsonwebtoken');
 const Membre = require('../models/Membre');
 const SiteConfig = require('../models/SiteConfig');
@@ -123,65 +123,47 @@ const iconValue = (svg, label, value) => `
 `;
 
 // ============================================================
-// TRANSPORTEUR NODEMAILER (Gmail SMTP)
+// TRANSPORTEUR RESEND
 // ============================================================
 
-let transporter = null;
+const resend = process.env.RESEND_API_KEY
+  ? new Resend(process.env.RESEND_API_KEY)
+  : null;
 
 console.log('');
-console.log('=== EMAIL CONFIGURATION (Nodemailer) ===');
-console.log('EMAIL_USER : ' + (process.env.EMAIL_USER ? 'configuré' : 'absent'));
-console.log('EMAIL_PASS : ' + (process.env.EMAIL_PASS ? 'configuré' : 'absent'));
+console.log('=== EMAIL CONFIGURATION (Resend) ===');
+console.log('RESEND_API_KEY : ' + (resend ? 'configuré' : 'absent'));
 console.log('');
-
-const initTransporter = () => {
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.log('❌ Emails désactivés — EMAIL_USER ou EMAIL_PASS manquant');
-    return;
-  }
-
-  transporter = nodemailer.createTransport({
-    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.EMAIL_PORT || '587'),
-    secure: false,
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
-    },
-  });
-
-  transporter.verify().then(() => {
-    console.log('✅ Transporteur email prêt (Gmail SMTP)');
-  }).catch((err) => {
-    console.log('❌ Erreur vérification transporteur:', err.message);
-  });
-};
-
-initTransporter();
 
 // ============================================================
 // FONCTION PRINCIPALE D'ENVOI
 // ============================================================
 
 const sendEmail = async (to, subject, html, text) => {
-  if (!transporter) {
-    console.log('⏳ Transporteur indisponible, email non envoyé à', to);
+  if (!resend) {
+    console.error('❌ Email non envoyé : RESEND_API_KEY est absent');
     return null;
   }
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || `"JCI Sidi Mansour" <${process.env.EMAIL_USER}>`,
-      to: to,
-      subject: subject,
+    const { error } = await resend.emails.send({
+      from: process.env.EMAIL_FROM,
+      to,
+      subject,
       html: html || text,
       text: text || html,
     });
+
+    if (error) {
+      console.error("❌ Erreur d'envoi à", to, ':', error.message);
+      return false;
+    }
+
     console.log('✅ Email envoyé à', to);
     return true;
 
   } catch (error) {
-    console.log('❌ Erreur d\'envoi à', to, ':', error.message);
+    console.error('❌ Erreur d\'envoi à', to, ':', error.message);
     return false;
   }
 };
