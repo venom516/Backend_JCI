@@ -135,7 +135,11 @@ async function normalizeImageUrl(url) {
   if (!url || !String(url).trim()) return null;
   const u = String(url).trim();
   if (/^default-(news|event)\.jpg$/i.test(u)) return null;
-  if (!/^https?:\/\//i.test(u)) return null;
+  if (!/^https?:\/\//i.test(u)) {
+    const error = new Error('L’URL de l’image doit commencer par http:// ou https://.');
+    error.code = 'INVALID_IMAGE_URL';
+    throw error;
+  }
   if (u.includes('res.cloudinary.com')) return u;
   try {
     const result = await cloudinary.uploader.upload(u, {
@@ -145,7 +149,7 @@ async function normalizeImageUrl(url) {
     });
     if (result && result.secure_url) return result.secure_url;
   } catch (e) {
-    console.warn('normalizeImageUrl remote upload error:', u, e.message);
+    console.warn('normalizeImageUrl remote upload error:', e.message);
   }
   try {
     const bytes = await fetchImageBytes(u);
@@ -153,10 +157,11 @@ async function normalizeImageUrl(url) {
       return await uploadImage(bytes);
     }
   } catch (e) {
-    console.warn('normalizeImageUrl fetch+upload error:', u, e.message);
+    console.warn('normalizeImageUrl fetch+upload error:', e.message);
   }
-  // Import impossible : on n'enregistre aucune image plutot qu'une image statique.
-  return null;
+  const error = new Error('Impossible d’importer cette image sur Cloudinary. Vérifiez que l’URL est accessible.');
+  error.code = 'IMAGE_UPLOAD_FAILED';
+  throw error;
 }
 
 module.exports = { normalizeImageUrl };

@@ -9,9 +9,7 @@ const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 require('dotenv').config();
 
-// Doit precedre tout require() de src/config/email.js (fait via les
-// controleurs) : email.js exporte 7 fonctions qui y sont commentees, ce qui
-// provoque un ReferenceError au chargement. Le shim les definit en no-op.
+// Définit les notifications encore suspendues avant le chargement de email.js.
 require('./src/config/emailNotifsShim');
 
 // Évite le crash sur erreurs réseau / MongoDB
@@ -175,7 +173,12 @@ app.use('/api/documents', documentRoutes);
 app.use('/api/entretiens', entretienRoutes);
 app.use('/api/publications', publicationRoutes);
 app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/contact', contactLimiter, contactRoutes);
+app.use('/api/contact', (req, res, next) => {
+  if (req.method === 'POST') {
+    return contactLimiter(req, res, next);
+  }
+  next();
+}, contactRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/site-config', siteConfigRoutes);
 app.use('/api/calendar', calendarRoutes);

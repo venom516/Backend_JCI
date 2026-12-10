@@ -109,11 +109,6 @@ exports.getEvents = async (req, res) => {
       ];
     }
 
-    if (req.userRole === 'Membre') {
-      filter.date = { $gte: new Date() };
-      filter.status = { $ne: 'annulée' };
-    }
-
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const [events, total] = await Promise.all([

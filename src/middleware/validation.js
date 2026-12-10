@@ -213,7 +213,16 @@ const schemas = {
   task: {
     titre: { required: true, type: 'string', min: 3, max: 100 },
     description: { required: false, type: 'string', max: 1000 },
-    deadline: { required: true, type: 'date' },
+    deadline: {
+      required: true,
+      type: 'date',
+      custom: (value) => {
+        const deadline = new Date(value);
+        return Number.isNaN(deadline.getTime()) || deadline.getTime() <= Date.now()
+          ? 'La date limite doit être dans le futur'
+          : null;
+      }
+    },
     membre: { required: false, type: 'string' },
     type: { 
       required: false, 
@@ -617,7 +626,7 @@ const isValidDate = (date, future = false) => {
     errors.push('Date invalide');
   }
   
-  if (future && d < new Date()) {
+  if (future && d.getTime() <= Date.now()) {
     errors.push('La date doit être dans le futur');
   }
   

@@ -7,10 +7,8 @@
  *
  *     module.exports = { sendEmail, ..., sendNewDocumentEmail, ... };
  *
- * Or 7 de ces fonctions sont commentees dans le fichier (non definies) :
- *   sendNewDocumentEmail, sendTaskAssignmentEmail, sendNewEventEmail,
- *   sendNewPublicationEmail, sendNewNewsEmail, sendTaskReminderEmail,
- *   sendAutoTaskReminderEmail
+ * Les fonctions encore suspendues sont :
+ *   sendNewDocumentEmail, sendNewEventEmail, sendNewPublicationEmail
  *
  * En JavaScript non strict, un identifiant non declare dans un objet est
  * d'abord cherche dans la portee globale. Definir global.<nom> AVANT le
@@ -24,12 +22,8 @@
 
 const NOTIFS_SUSPENDUES = [
   'sendNewDocumentEmail',
-  'sendTaskAssignmentEmail',
   'sendNewEventEmail',
   'sendNewPublicationEmail',
-  'sendNewNewsEmail',
-  'sendTaskReminderEmail',
-  'sendAutoTaskReminderEmail',
 ];
 
 let installes = 0;

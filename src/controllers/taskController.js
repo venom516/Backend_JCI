@@ -2,7 +2,7 @@
 
 const Task = require('../models/Task');
 const Membre = require('../models/Membre');
-const { sendTaskAssignmentEmail } = require('../config/email');
+const { sendTaskAssignmentEmail, sendTaskCompletionEmailToPresident } = require('../config/email');
 const { isValidTransition } = require('../services/stateMachine');
 
 const STATUTS_TACHE = ['créée', 'assignée', 'en-cours', 'en-révision', 'terminée', 'annulée'];
@@ -210,6 +210,17 @@ exports.updateTask = async (req, res) => {
     ).populate('membre', 'nom prenom email')
      .populate('createdBy', 'nom prenom email');
 
+    if (req.body.membre && req.body.membre.toString() !== (task.membre ? task.membre.toString() : '')) {
+      const membreAssigne = await Membre.findById(req.body.membre);
+      if (membreAssigne?.email) {
+        try {
+          await sendTaskAssignmentEmail(membreAssigne.email, membreAssigne, updatedTask);
+        } catch (emailErr) {
+          console.error(`❌ Erreur envoi email d'assignation à ${membreAssigne.email}:`, emailErr.message);
+        }
+      }
+    }
+
     res.json({
       success: true,
       message: 'Tâche mise à jour avec succès',
@@ -231,12 +242,22 @@ exports.updateTaskStatus = async (req, res) => {
   try {
     const { statut } = req.body;
 
-    const task = await Task.findById(req.params.id);
+    const task = await Task.findById(req.params.id).populate('membre', 'nom prenom email');
     if (!task) {
       return res.status(404).json({ success: false, message: 'Tâche non trouvée' });
     }
 
-    if (task.createdBy.toString() !== req.userId && req.userRole !== 'President') {
+    const membreAssigneId = task.membre?._id || task.membre;
+    const estMembreAssigne = membreAssigneId != null &&
+      membreAssigneId.toString() === req.userId.toString();
+    const peutModifierMembre = estMembreAssigne &&
+      ['en-cours', 'terminée'].includes(statut);
+
+    if (
+      task.createdBy.toString() !== req.userId.toString() &&
+      req.userRole !== 'President' &&
+      !peutModifierMembre
+    ) {
       return res.status(403).json({ success: false, message: 'Accès non autorisé' });
     }
 
@@ -260,6 +281,18 @@ exports.updateTaskStatus = async (req, res) => {
     const updated = await Task.findById(req.params.id)
       .populate('membre', 'nom prenom email')
       .populate('createdBy', 'nom prenom email');
+
+    if (statut === 'terminée' && task.membre?.email) {
+      try {
+        const president = await Membre.findOne({ role: 'President' }).select('email');
+        if (president?.email) {
+          await sendTaskCompletionEmailToPresident(president.email, task.membre, updated);
+          console.log(`📧 Notification de tâche terminée envoyée à ${president.email}`);
+        }
+      } catch (emailErr) {
+        console.error(`❌ Erreur notification tâche terminée au président:`, emailErr.message);
+      }
+    }
 
     res.json({ success: true, message: 'Statut mis à jour', data: updated });
   } catch (error) {
@@ -615,7 +648,13 @@ exports.notifyMediaTasks = async (req, res) => {
     }
 
     const { sendTaskReminderEmail } = require('../config/email');
-    await sendTaskReminderEmail(task.membre.email, task.membre, task);
+    const emailSent = await sendTaskReminderEmail(task.membre.email, task.membre, task);
+    if (emailSent !== true) {
+      return res.status(502).json({
+        success: false,
+        message: 'Échec de l’envoi du rappel par e-mail'
+      });
+    }
     
     task.notificationSent = true;
     task.notificationDate = new Date();

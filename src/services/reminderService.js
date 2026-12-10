@@ -24,14 +24,20 @@ const sendAutoReminders = async () => {
       statut: { $in: ['assignée', 'en-cours', 'créée'] },
       deadline: { $gte: tomorrow, $lt: dayAfter },
       notificationSent: { $ne: true }
-    }).populate('membre', 'nom prenom email');
+    }).populate('membre', 'nom prenom email archiver');
 
     console.log(`📋 ${tasks.length} tâches média trouvées pour rappel`);
 
     let sentCount = 0;
+    let failedCount = 0;
     for (const task of tasks) {
       if (task.membre && task.membre.email && !task.membre.archiver) {
-        await sendAutoTaskReminderEmail(task.membre.email, task.membre, task);
+        const emailSent = await sendAutoTaskReminderEmail(task.membre.email, task.membre, task);
+        if (emailSent !== true) {
+          failedCount++;
+          console.error(`❌ Rappel automatique non envoyé à ${task.membre.email} pour: ${task.titre}`);
+          continue;
+        }
         task.notificationSent = true;
         task.notificationDate = new Date();
         await task.save();
@@ -41,7 +47,7 @@ const sendAutoReminders = async () => {
     }
 
     console.log(`✅ ${sentCount} rappels automatiques envoyés avec succès`);
-    return { success: true, sent: sentCount };
+    return { success: failedCount === 0, sent: sentCount, failed: failedCount };
   } catch (error) {
     console.error('❌ Erreur sendAutoReminders:', error);
     return { success: false, error: error.message };

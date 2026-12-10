@@ -34,6 +34,9 @@ exports.createNews = async (req, res) => {
     });
   } catch (error) {
     console.error('❌ Erreur createNews:', error);
+    if (error.code === 'INVALID_IMAGE_URL' || error.code === 'IMAGE_UPLOAD_FAILED') {
+      return res.status(422).json({ success: false, message: error.message });
+    }
     res.status(500).json({
       success: false,
       message: 'Erreur serveur',
@@ -209,6 +212,9 @@ exports.updateNews = async (req, res) => {
     });
   } catch (error) {
     console.error('❌ Erreur updateNews:', error);
+    if (error.code === 'INVALID_IMAGE_URL' || error.code === 'IMAGE_UPLOAD_FAILED') {
+      return res.status(422).json({ success: false, message: error.message });
+    }
     res.status(500).json({
       success: false,
       message: 'Erreur serveur'
@@ -292,17 +298,27 @@ exports.publishNews = async (req, res) => {
     news.date = new Date();
     await news.save();
 
-    // Notifier tous les membres actifs de la nouvelle actualité
-    // try {
-    //   const membres = await Membre.find({ status: 'actif' });
-    //   const emails = membres.map(m => m.email);
-    //   if (emails.length > 0) {
-    //     await sendNewNewsEmail(emails, news, req.user);
-    //     console.log(`📧 Notification nouvelle actualité envoyée à ${emails.length} membres`);
-    //   }
-    // } catch (emailError) {
-    //   console.error('⚠️ Erreur envoi notification actualité:', emailError.message);
-    // }
+    setImmediate(() => {
+      void (async () => {
+        try {
+          const membres = await Membre.find({
+            status: 'actif',
+            archiver: { $ne: true }
+          }).select('email');
+          const emails = membres.map((membre) => membre.email).filter(Boolean);
+          if (emails.length === 0) return;
+
+          const result = await sendNewNewsEmail(emails, news, req.user);
+          if (result.failed > 0) {
+            console.error(`⚠️ ${result.failed}/${emails.length} notifications d'actualité ont échoué`);
+          } else {
+            console.log(`📧 Notification nouvelle actualité envoyée à ${result.sent} membres`);
+          }
+        } catch (emailError) {
+          console.error('⚠️ Erreur envoi notification actualité:', emailError.message);
+        }
+      })();
+    });
 
     res.json({
       success: true,

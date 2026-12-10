@@ -430,24 +430,40 @@ const sendReactivationEmail = async (email, nom, prenom, membreId) => {
 // 9. NOUVELLE TÂCHE ASSIGNÉE
 // ============================================================
 
-// const sendTaskAssignmentEmail = async (email, membre, task) => {
-//   const subject = `Nouvelle tâche: ${task.titre}`;
-//   const html = emailLayout('Nouvelle tâche assignée', `
-//     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
-//     <p style="${STYLES.paragraph}">Une nouvelle tâche vous a été assignée.</p>
-//     <div style="${STYLES.card}">
-//       ${iconValue(SVG.clipboard, 'Titre', task.titre)}
-//       ${iconValue(SVG.clipboard, 'Description', task.description || 'Aucune description')}
-//       ${iconValue(SVG.clock, 'Deadline', new Date(task.deadline).toLocaleString())}
-//       ${iconValue(SVG.tag, 'Priorité', task.priority || 'Moyenne')}
-//       ${iconValue(SVG.document, 'Type', task.type || 'Task Normale')}
-//     </div>
-//     <div style="text-align: center; margin: 20px 0;">
-//       <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir mes tâches</a>
-//     </div>
-//   `);
-//   return sendEmail(email, subject, html);
-// };
+const sendTaskAssignmentEmail = async (email, membre, task) => {
+  const subject = `Nouvelle tâche: ${task.titre}`;
+  const html = emailLayout('Nouvelle tâche assignée', `
+    <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
+    <p style="${STYLES.paragraph}">Une nouvelle tâche vous a été assignée.</p>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.clipboard, 'Titre', task.titre)}
+      ${iconValue(SVG.clipboard, 'Description', task.description || 'Aucune description')}
+      ${iconValue(SVG.clock, 'Deadline', new Date(task.deadline).toLocaleString('fr-FR'))}
+      ${iconValue(SVG.tag, 'Priorité', task.priority || 'Moyenne')}
+      ${iconValue(SVG.document, 'Type', task.type || 'Task Normale')}
+    </div>
+    <div style="text-align: center; margin: 20px 0;">
+      <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir mes tâches</a>
+    </div>
+  `);
+  return sendEmail(email, subject, html);
+};
+
+const sendTaskCompletionEmailToPresident = async (presidentEmail, membre, task) => {
+  const subject = `Tâche terminée: ${task.titre}`;
+  const html = emailLayout('Tâche terminée', `
+    <p style="${STYLES.greeting}">Bonjour,</p>
+    <p style="${STYLES.paragraph}"><strong>${membre.prenom} ${membre.nom}</strong> a terminé la tâche ci-dessous.</p>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.clipboard, 'Titre', task.titre)}
+      ${iconValue(SVG.clipboard, 'Description', task.description || 'Aucune description')}
+      ${iconValue(SVG.user, 'Membre', `${membre.prenom} ${membre.nom}`)}
+      ${iconValue(SVG.clock, 'Deadline', new Date(task.deadline).toLocaleString('fr-FR'))}
+      ${iconValue(SVG.tag, 'Statut', 'Terminée')}
+    </div>
+  `);
+  return sendEmail(presidentEmail, subject, html);
+};
 
 // ============================================================
 // 10. NOUVEL ÉVÉNEMENT
@@ -532,84 +548,84 @@ const sendEntretienRejectedEmail = async (email, membre, entretien) => {
 // 15. NOUVELLE ACTUALITÉ
 // ============================================================
 
-// const sendNewNewsEmail = async (emails, news, user) => {
-//   const subject = `Nouvelle actualité: ${news.titre}`;
-//   for (const email of emails) {
-//     let membreLink = `${FRONTEND_URL}/news`;
-//     try {
-//       const membre = await Membre.findOne({ email }).select('_id prenom nom');
-//       if (membre) membreLink = getMemberLink(membre, 'dashboard');
-//     } catch {}
-//     const html = emailLayout('Nouvelle actualité', `
-//       <p style="${STYLES.paragraph}">Une nouvelle actualité a été publiée sur la plateforme.</p>
-//       <div style="${STYLES.card}">
-//         ${iconValue(SVG.newspaper, 'Titre', news.titre)}
-//         ${iconValue(SVG.clipboard, 'Contenu', news.contenu ? (news.contenu.substring(0, 200) + (news.contenu.length > 200 ? '...' : '')) : '' )}
-//         ${iconValue(SVG.user, 'Publié par', `${user.prenom} ${user.nom}`)}
-//         ${iconValue(SVG.calendar, 'Date', new Date().toLocaleString())}
-//       </div>
-//       <div style="text-align: center; margin: 20px 0;">
-//         <a href="${membreLink}" style="${STYLES.btn} ${STYLES.btnPrimary}">Lire l'actualité</a>
-//       </div>
-//     `);
-//     await sendEmail(email, subject, html);
-//   }
-// //   return true;
-// };
+const sendNewNewsEmail = async (emails, news, user) => {
+  const subject = `Nouvelle actualité: ${news.titre}`;
+  let sent = 0;
+  let failed = 0;
+
+  for (const email of emails) {
+    const html = emailLayout('Nouvelle actualité', `
+      <p style="${STYLES.paragraph}">Une nouvelle actualité a été publiée sur la plateforme.</p>
+      <div style="${STYLES.card}">
+        ${iconValue(SVG.newspaper, 'Titre', news.titre)}
+        ${iconValue(SVG.clipboard, 'Contenu', news.contenu ? `${news.contenu.substring(0, 200)}${news.contenu.length > 200 ? '...' : ''}` : '')}
+        ${iconValue(SVG.user, 'Publié par', `${user.prenom} ${user.nom}`)}
+        ${iconValue(SVG.calendar, 'Date', new Date().toLocaleString('fr-FR'))}
+      </div>
+      <div style="text-align: center; margin: 20px 0;">
+        <a href="${FRONTEND_URL}/actualites" style="${STYLES.btn} ${STYLES.btnPrimary}">Lire l'actualité</a>
+      </div>
+    `);
+    if (await sendEmail(email, subject, html) === true) sent++;
+    else failed++;
+  }
+
+  return { sent, failed };
+};
 
 // ============================================================
 // 16. RAPPEL DE TÂCHE MÉDIA
 // ============================================================
 
-// const sendTaskReminderEmail = async (email, membre, task) => {
-//   const subject = `Rappel - Tâche Média: ${task.titre}`;
-//   const html = emailLayout('Rappel de tâche Média', `
-//     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
-//     <p style="${STYLES.paragraph}">Un rappel concernant votre tâche média ci-dessous.</p>
-//     <div style="${STYLES.card}">
-//       ${iconValue(SVG.clipboard, 'Titre', task.titre)}
-//       ${iconValue(SVG.clipboard, 'Description', task.description || 'Aucune description')}
-//       ${iconValue(SVG.calendar, 'Date', new Date(task.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))}
-//       ${iconValue(SVG.clock, 'Heure', new Date(task.deadline).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
-//       ${iconValue(SVG.tag, 'Priorité', task.priority || 'Moyenne')}
-//       ${iconValue(SVG.pin, 'Lieu', task.location || 'Non spécifié')}
-//     </div>
-//     <div style="${STYLES.cardYellow}">
-//       ${iconTag(SVG.warning, 'Cette tâche nécessite votre attention. Veuillez la compléter avant la date limite.')}
-//     </div>
-//     <div style="text-align: center; margin: 20px 0;">
-//       <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}; margin-right: 6px;">Voir la tâche</a>
-//       <a href="${getMemberLink(membre, 'calendar')}" style="${STYLES.btn} ${STYLES.btnOutline}">Calendrier</a>
-//     </div>
-//   `);
-//   return sendEmail(email, subject, html);
-// };
+const sendTaskReminderEmail = async (email, membre, task) => {
+  const subject = `Rappel - Tâche Média: ${task.titre}`;
+  const html = emailLayout('Rappel de tâche Média', `
+    <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
+    <p style="${STYLES.paragraph}">Un rappel concernant votre tâche média ci-dessous.</p>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.clipboard, 'Titre', task.titre)}
+      ${iconValue(SVG.clipboard, 'Description', task.description || 'Aucune description')}
+      ${iconValue(SVG.calendar, 'Date', new Date(task.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))}
+      ${iconValue(SVG.clock, 'Heure', new Date(task.deadline).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
+      ${iconValue(SVG.tag, 'Priorité', task.priority || 'Moyenne')}
+      ${iconValue(SVG.pin, 'Lieu', task.location || 'Non spécifié')}
+    </div>
+    <div style="${STYLES.cardYellow}">
+      ${iconTag(SVG.warning, 'Cette tâche nécessite votre attention. Veuillez la compléter avant la date limite.')}
+    </div>
+    <div style="text-align: center; margin: 20px 0;">
+      <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}; margin-right: 6px;">Voir la tâche</a>
+      <a href="${getMemberLink(membre, 'calendar')}" style="${STYLES.btn} ${STYLES.btnOutline}">Calendrier</a>
+    </div>
+  `);
+  return sendEmail(email, subject, html);
+};
 
 // ============================================================
 // 17. RAPPEL AUTOMATIQUE - TÂCHES MÉDIA
 // ============================================================
 
-// const sendAutoTaskReminderEmail = async (email, membre, task) => {
-//   const subject = `Rappel automatique: ${task.titre} (dans 24h)`;
-//   const html = emailLayout('Rappel automatique', `
-//     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
-//     <p style="${STYLES.paragraph}">Votre tâche média arrive à échéance.</p>
-//     <div style="${STYLES.card}">
-//       ${iconValue(SVG.clipboard, 'Titre', task.titre)}
-//     </div>
-//     <div style="${STYLES.cardRed}">
-//       ${iconValue(SVG.clock, 'Échéance', new Date(task.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' à ' + new Date(task.deadline).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
-//       ${iconTag(SVG.warning, 'Temps restant : Moins de 24h')}
-//     </div>
-//     <div style="${STYLES.card}">
-//       ${iconValue(SVG.user, 'Assigné à', `${membre.prenom} ${membre.nom}`)}
-//     </div>
-//     <div style="text-align: center; margin: 20px 0;">
-//       <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir la tâche</a>
-//     </div>
-//   `);
-//   return sendEmail(email, subject, html);
-// };
+const sendAutoTaskReminderEmail = async (email, membre, task) => {
+  const subject = `Rappel automatique: ${task.titre} (dans 24h)`;
+  const html = emailLayout('Rappel automatique', `
+    <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
+    <p style="${STYLES.paragraph}">Votre tâche média arrive à échéance.</p>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.clipboard, 'Titre', task.titre)}
+    </div>
+    <div style="${STYLES.cardRed}">
+      ${iconValue(SVG.clock, 'Échéance', new Date(task.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' à ' + new Date(task.deadline).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}
+      ${iconTag(SVG.warning, 'Temps restant : Moins de 24h')}
+    </div>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.user, 'Assigné à', `${membre.prenom} ${membre.nom}`)}
+    </div>
+    <div style="text-align: center; margin: 20px 0;">
+      <a href="${getMemberLink(membre, 'tasks')}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir la tâche</a>
+    </div>
+  `);
+  return sendEmail(email, subject, html);
+};
 
 // ============================================================
 // 18. RÉINITIALISATION DE MOT DE PASSE
@@ -674,6 +690,7 @@ module.exports = {
   sendReactivationEmail,
   sendNewDocumentEmail,
   sendTaskAssignmentEmail,
+  sendTaskCompletionEmailToPresident,
   sendNewEventEmail,
   sendEntretienRejectedEmail,
   sendNewPublicationEmail,
