@@ -55,11 +55,11 @@ exports.getPresidentDashboard = async (req, res) => {
       totalNews, newsPubliees, entretiensEnAttente, documents,
       entretiensProgrammes, totalActions,
       publicationsMedia] = await Promise.all([
-      Membre.countDocuments({ archiver: { $ne: true }, status: { $ne: 'refusé' } }),
-      Membre.countDocuments({ createdAt: { $gte: startOfMonth() }, archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'actif', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'actif', archiver: { $ne: true }, ...matchProfession(RE_ETUDIANT) }),
-      Membre.countDocuments({ status: 'actif', archiver: { $ne: true }, ...matchProfession(RE_PROFESSIONNEL) }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, status: { $ne: 'refusé' } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, createdAt: { $gte: startOfMonth() }, archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true }, ...matchProfession(RE_ETUDIANT) }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true }, ...matchProfession(RE_PROFESSIONNEL) }),
       Task.countDocuments(),
       Task.countDocuments({ statut: { $in: ['en-cours', 'assignée'] } }),
       Task.countDocuments({ statut: 'terminée' }),
@@ -82,16 +82,17 @@ exports.getPresidentDashboard = async (req, res) => {
       repartitionProfession,
       statistiquesMensuelles
     ] = await Promise.all([
-      monthlyAggregation(Membre),
+      monthlyAggregation(Membre, 'createdAt', { role: { $ne: 'SuperAdmin' } }),
       monthlyAggregation(Entretien),
       Membre.aggregate([
+        { $match: { role: { $ne: 'SuperAdmin' } } },
         { $group: { _id: '$situationProfessionnelle', count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
       // Répartition hommes / femmes sur les membres actifs (cohérent avec la KPI "Actifs")
       // La normalisation (casse / espaces) est faite côté client.
       Membre.aggregate([
-        { $match: { status: 'actif', archiver: { $ne: true } } },
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } } },
         { $group: { _id: { $ifNull: ['$sexe', ''] }, count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
@@ -100,7 +101,7 @@ exports.getPresidentDashboard = async (req, res) => {
       // pour tous les membres). "situationProfessionnelle", introduit plus tard,
       // est presque toujours "Autre" ou vide : on ne s'en sert qu'en repli.
       Membre.aggregate([
-        { $match: { status: 'actif', archiver: { $ne: true } } },
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } } },
         { $group: { _id: { $ifNull: ['$travailOuEtude', { $ifNull: ['$situationProfessionnelle', ''] }] }, count: { $sum: 1 } } },
         { $sort: { count: -1 } }
       ]),
@@ -108,7 +109,7 @@ exports.getPresidentDashboard = async (req, res) => {
         const eventsByMonth = await monthlyAggregation(Event);
         const tasksByMonth = await monthlyAggregation(Task);
         const interviewsByMonth = await monthlyAggregation(Entretien);
-        const membersByMonth = await monthlyAggregation(Membre);
+        const membersByMonth = await monthlyAggregation(Membre, 'createdAt', { role: { $ne: 'SuperAdmin' } });
         return eventsByMonth.map((e, i) => ({
           month: e.month,
           year: e.year,
@@ -125,12 +126,12 @@ exports.getPresidentDashboard = async (req, res) => {
         .sort({ date: 1 }).limit(5).populate('createdBy', 'nom prenom'),
       Task.find().sort({ createdAt: -1 }).limit(10)
         .populate('membre', 'nom prenom').populate('createdBy', 'nom prenom'),
-      Membre.find({ status: 'en-attente' })
+      Membre.find({ role: { $ne: 'SuperAdmin' }, status: 'en-attente' })
         .sort({ createdAt: -1 }).limit(10).select('nom prenom email createdAt'),
       (async () => {
         const LIMIT = 15;
         const [recentMembres, recentEntretiens, recentEvents, recentTasksFeed, recentPublications] = await Promise.all([
-          Membre.find().sort({ createdAt: -1 }).limit(LIMIT).select('nom prenom status createdAt').lean(),
+          Membre.find({ role: { $ne: 'SuperAdmin' } }).sort({ createdAt: -1 }).limit(LIMIT).select('nom prenom status createdAt').lean(),
           Entretien.find().sort({ createdAt: -1 }).limit(LIMIT).populate('membre', 'nom prenom').lean(),
           Event.find().sort({ createdAt: -1 }).limit(LIMIT).select('titre type date createdAt createdBy').populate('createdBy', 'nom prenom').lean(),
           Task.find().sort({ createdAt: -1 }).limit(LIMIT).select('titre statut createdAt createdBy').populate('membre', 'nom prenom').lean(),
@@ -230,27 +231,28 @@ exports.getAdminDashboard = async (req, res) => {
   try {
     const [totalMembres, actifs, enAttente, suspendus, bannis, nonValides, refuses, nonInscrits,
       etudiants, professionnels, nouveauxMois, supprimes] = await Promise.all([
-      Membre.countDocuments({ archiver: { $ne: true }, status: { $ne: 'refusé' } }),
-      Membre.countDocuments({ status: 'actif', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'en-attente', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'suspendu', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'banni', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'non-validé', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'refusé' }),
-      Membre.countDocuments({ status: 'non-inscrit', archiver: { $ne: true } }),
-      Membre.countDocuments({ archiver: { $ne: true }, ...matchProfession(RE_ETUDIANT) }),
-      Membre.countDocuments({ archiver: { $ne: true }, ...matchProfession(RE_PROFESSIONNEL) }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, status: { $ne: 'refusé' } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'en-attente', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'suspendu', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'banni', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'non-validé', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'refusé' }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'non-inscrit', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, ...matchProfession(RE_ETUDIANT) }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, ...matchProfession(RE_PROFESSIONNEL) }),
       Membre.countDocuments({
+        role: { $ne: 'SuperAdmin' },
         createdAt: { $gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
         archiver: { $ne: true }
       }),
-      Membre.countDocuments({ archiver: true, status: { $ne: 'refusé' } })
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: true, status: { $ne: 'refusé' } })
     ]);
     const statsParRole = await Membre.aggregate([
-      { $match: { archiver: { $ne: true } } },
+      { $match: { role: { $ne: 'SuperAdmin' }, archiver: { $ne: true } } },
       { $group: { _id: '$role', count: { $sum: 1 } } }
     ]);
-    const recentMembres = await Membre.find({ archiver: { $ne: true } })
+    const recentMembres = await Membre.find({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true } })
       .sort({ createdAt: -1 }).limit(10)
       .select('nom prenom email role status createdAt photo');
     res.json({

@@ -41,7 +41,7 @@ const MANDAT_DUREE_MS = 365 * 24 * 60 * 60 * 1000; // 1 an en ms
 exports.getMembres = async (req, res) => {
   try {
     const { status, role, search, page = 1, limit = 10000, archived = 'false', refused } = req.query;
-    const filter = {};
+    const filter = { role: { $ne: 'SuperAdmin' } };
 
     // Un compte archivé (supprimé) est différent d'un compte refusé :
     // les refusés ont leur propre vue, les deux ensembles sont disjoints
@@ -60,7 +60,7 @@ exports.getMembres = async (req, res) => {
       const statuses = status.split(',').map(s => s.trim());
       filter.status = statuses.length > 1 ? { $in: statuses } : statuses[0];
     }
-    if (role) filter.role = role;
+    if (role) filter.$and = [{ role }];
     if (search) {
       filter.$or = [
         { nom: { $regex: search, $options: 'i' } },
@@ -824,25 +824,26 @@ exports.getStatsMembres = async (req, res) => {
       nouveauxMois,
       supprimes
     ] = await Promise.all([
-      Membre.countDocuments({ archiver: { $ne: true }, status: { $ne: 'refusé' } }),
-      Membre.countDocuments({ status: 'actif', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'en-attente', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'suspendu', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'banni', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'non-validé', archiver: { $ne: true } }),
-      Membre.countDocuments({ status: 'refusé' }),
-      Membre.countDocuments({ status: 'non-inscrit', archiver: { $ne: true } }),
-      Membre.countDocuments({ situationProfessionnelle: 'Étudiant', archiver: { $ne: true } }),
-      Membre.countDocuments({ situationProfessionnelle: 'Professionnel', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, status: { $ne: 'refusé' } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'en-attente', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'suspendu', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'banni', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'non-validé', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'refusé' }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'non-inscrit', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, situationProfessionnelle: 'Étudiant', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, situationProfessionnelle: 'Professionnel', archiver: { $ne: true } }),
       Membre.countDocuments({
+        role: { $ne: 'SuperAdmin' },
         createdAt: { $gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
         archiver: { $ne: true }
       }),
-      Membre.countDocuments({ archiver: true, status: { $ne: 'refusé' } })
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: true, status: { $ne: 'refusé' } })
     ]);
 
     const statsParRole = await Membre.aggregate([
-      { $match: { archiver: { $ne: true } } },
+      { $match: { role: { $ne: 'SuperAdmin' }, archiver: { $ne: true } } },
       { $group: { _id: '$role', count: { $sum: 1 } } }
     ]);
 
@@ -878,7 +879,11 @@ exports.getStatsMembres = async (req, res) => {
 // ============================================================
 exports.getPublicStats = async (req, res) => {
   try {
-    const actifs = await Membre.countDocuments({ status: 'actif', archiver: { $ne: true } });
+    const actifs = await Membre.countDocuments({
+      status: 'actif',
+      archiver: { $ne: true },
+      role: { $ne: 'SuperAdmin' }
+    });
     res.json({ success: true, data: { actifs } });
   } catch (error) {
     console.error('❌ Erreur getPublicStats:', error);
@@ -898,9 +903,9 @@ exports.getAllRoles = async (req, res) => {
       });
     }
 
-    const roles = await Membre.distinct('role');
+    const roles = (await Membre.distinct('role')).filter(role => role !== 'SuperAdmin');
     const roleDocs = await Role.find().lean();
-    const allNames = new Set([...roles, ...roleDocs.map(r => r.name)]);
+    const allNames = new Set([...roles, ...roleDocs.map(r => r.name)].filter(name => name !== 'SuperAdmin'));
 
     const rolesWithCount = await Promise.all(
       Array.from(allNames).map(async (name) => ({
@@ -1161,7 +1166,7 @@ exports.getBureauMembers = async (req, res) => {
 // ============================================================
 exports.getParrainList = async (req, res) => {
   try {
-    const membres = await Membre.find({ status: 'actif' })
+    const membres = await Membre.find({ status: 'actif', role: { $ne: 'SuperAdmin' } })
       .select('nom prenom')
       .sort({ prenom: 1 })
       .lean();

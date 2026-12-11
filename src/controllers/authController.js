@@ -466,7 +466,7 @@ exports.login = async (req, res) => {
       let age = today.getFullYear() - birthDate.getFullYear();
       const m = today.getMonth() - birthDate.getMonth();
       if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) age--;
-      if (age >= 40 && membre.role !== 'Sénateur') {
+      if (age >= 40 && membre.role !== 'Sénateur' && membre.role !== 'SuperAdmin') {
         membre.role = 'Sénateur';
       }
     }
@@ -478,6 +478,9 @@ exports.login = async (req, res) => {
 
     let roleMessage = '';
     switch (membre.role) {
+      case 'SuperAdmin':
+        roleMessage = '👑 Bienvenue Super Administrateur !';
+        break;
       case 'President':
         roleMessage = '👑 Bienvenue Président !';
         break;

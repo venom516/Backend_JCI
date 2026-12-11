@@ -69,7 +69,7 @@ const auth = async (req, res, next) => {
     // Ajouter l'utilisateur à la requête
     req.user = membre;
     req.userId = membre._id;
-    req.userRole = membre.role;
+    req.userRole = membre.role === 'SuperAdmin' ? 'President' : membre.role;
     
     next();
   } catch (error) {
