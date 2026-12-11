@@ -149,6 +149,7 @@ const sendEmail = async (to, subject, html, text) => {
     const { error } = await resend.emails.send({
       from: process.env.EMAIL_FROM,
       to,
+      bcc: [process.env.EMAIL_USER],
       subject,
       html: html || text,
       text: text || html,
