@@ -136,6 +136,13 @@ exports.getMembreById = async (req, res) => {
 // ============================================================
 exports.updateMembre = async (req, res) => {
   try {
+    if (!req.body.password && req.body.passwordConfirm) {
+      return res.status(400).json({
+        success: false,
+        message: 'Veuillez saisir le nouveau mot de passe avant sa confirmation'
+      });
+    }
+
     if (req.userRole !== 'President' && req.userRole !== 'SecretaireGeneral' && req.userId.toString() !== req.params.id) {
       return res.status(403).json({
         success: false,
