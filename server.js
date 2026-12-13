@@ -163,6 +163,7 @@ const socialRoutes = require('./src/routes/socialRoutes');
 const siteConfigRoutes = require('./src/routes/siteConfigRoutes');
 const calendarRoutes = require('./src/routes/calendarRoutes');
 const imageRoutes = require('./src/routes/imageRoutes');
+const homeContentRoutes = require('./src/routes/homeContentRoutes');
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/membres', membreRoutes);
@@ -183,6 +184,7 @@ app.use('/api/social', socialRoutes);
 app.use('/api/site-config', siteConfigRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/images', imageRoutes);
+app.use('/api/home-content', homeContentRoutes);
 
 // Route santé (accessible même si MongoDB est down)
 app.get('/api/health', async (req, res) => {

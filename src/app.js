@@ -75,6 +75,7 @@ const contactRoutes = require('./routes/contactRoutes');
 const socialRoutes = require('./routes/socialRoutes');
 const calendarRoutes = require('./routes/calendarRoutes');
 const imageRoutes = require('./routes/imageRoutes');
+const homeContentRoutes = require('./routes/homeContentRoutes');
 
 // Utilisation des routes
 app.use('/api/auth', authRoutes);
@@ -90,6 +91,7 @@ app.use('/api/contact', contactRoutes);
 app.use('/api/social', socialRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/images', imageRoutes);
+app.use('/api/home-content', homeContentRoutes);
 
 // ============ GESTION DES ERREURS ============
 

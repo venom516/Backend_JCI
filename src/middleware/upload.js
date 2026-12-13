@@ -36,7 +36,24 @@ const filtreMedia = (req, file, cb) => {
   cb(new Error('Type de fichier non supporté. Utilisez une image ou une vidéo.'), false);
 };
 
+const filtreImage = (req, file, cb) => {
+  if ((file.mimetype || '').startsWith('image/')) return cb(null, true);
+  cb(new Error('Type de fichier non supporté. Utilisez une image.'), false);
+};
+
 const uploadDocument = multer({ storage, limits, fileFilter: filtreDocument });
 const uploadMedia = multer({ storage, limits, fileFilter: filtreMedia });
+const uploadImage = multer({ storage, limits, fileFilter: filtreImage });
 
-module.exports = { uploadDocument, uploadMedia };
+const partnerLogoStorage = new CloudinaryStorage({
+  cloudinary,
+  params: {
+    folder: 'jci-uploads/partners',
+    resource_type: 'image',
+    public_id: () => 'partner-' + Date.now() + '-' + Math.round(Math.random() * 1E9),
+  },
+});
+
+const uploadPartnerLogo = multer({ storage: partnerLogoStorage, limits, fileFilter: filtreImage });
+
+module.exports = { uploadDocument, uploadMedia, uploadImage, uploadPartnerLogo };
