@@ -2,6 +2,7 @@ const { Resend } = require('resend');
 const jwt = require('jsonwebtoken');
 const Membre = require('../models/Membre');
 const SiteConfig = require('../models/SiteConfig');
+const cloudinary = require('./cloudinary');
 
 const MEMBER_TOKEN_EXPIRY = process.env.MEMBER_TOKEN_EXPIRY || '30d';
 
@@ -23,6 +24,55 @@ const FRONTEND_URL = process.env.FRONTEND_URL
   : 'http://localhost:5173';
 
 const getLoginLink = () => `${FRONTEND_URL}/login`;
+
+const getSignedDocumentDownloadLink = (publicId, format, targetFilename) => {
+  return cloudinary.signedRawDownloadUrl(publicId, format, targetFilename);
+};
+
+const getDocumentDownloadLink = (document) => {
+  if (!document?.fichier) return null;
+
+  try {
+    const url = new URL(document.fichier);
+    if (!/^https?:$/.test(url.protocol)) return null;
+
+    const uploadMarker = '/upload/';
+    if (!url.hostname.includes('cloudinary.com') || !url.pathname.includes(uploadMarker)) {
+      return document.fichier;
+    }
+
+    const afterUpload = url.pathname.split(uploadMarker)[1];
+    const pathParts = afterUpload.split('/').filter(Boolean);
+    if (pathParts[0]?.startsWith('v') && /^\d+$/.test(pathParts[0].slice(1))) {
+      pathParts.shift();
+    }
+
+    const filename = pathParts.pop() || '';
+    const dotIndex = filename.lastIndexOf('.');
+    const format = dotIndex >= 0 ? filename.slice(dotIndex + 1).toLowerCase() : '';
+    const publicId = [...pathParts, filename].join('/');
+
+    if (!publicId) return document.fichier;
+
+    const attachmentName = String(document.fichierNom || filename || 'document')
+      .replace(/[\r\n"]/g, '_');
+
+    return getSignedDocumentDownloadLink(
+      publicId,
+      format || 'pdf',
+      attachmentName
+    );
+  } catch {
+    return null;
+  }
+};
+
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#039;');
 
 // ============================================================
 // SVG ICONS - Professionnels, compatibles email
@@ -169,6 +219,9 @@ const sendEmail = async (to, subject, html, text) => {
   }
 };
 
+// Alias conservé pour les fonctions de notification qui utilisent sendMail.
+const sendMail = sendEmail;
+
 // ============================================================
 // 1. INSCRIPTION - CONFIRMATION AU MEMBRE
 // ============================================================
@@ -202,7 +255,7 @@ const sendNewMemberNotificationToPresident = async (presidentEmail, membre) => {
     if (president) {
       presidentToken = jwt.sign({ id: president._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
     }
-  } catch {}
+  } catch { }
   const html = emailLayout('Nouvelle inscription', `
     <p style="${STYLES.paragraph}">Un nouveau membre s'est inscrit et attend votre validation.</p>
     <div style="${STYLES.card}">
@@ -399,33 +452,40 @@ const sendReactivationEmail = async (email, nom, prenom, membreId) => {
 // 8. NOUVEAU DOCUMENT
 // ============================================================
 
-// const sendNewDocumentEmail = async (emails, document, user) => {
-//   const subject = `Nouveau document: ${document.titre}`;
-//   for (const email of emails) {
-//     let membreLink = `${FRONTEND_URL}/documents`;
-//     try {
-//       const membre = await Membre.findOne({ email }).select('_id prenom nom');
-//       if (membre) membreLink = getMemberLink(membre, 'dashboard');
-//     } catch {}
-//     const html = emailLayout('Nouveau document', `
-//       <p style="${STYLES.paragraph}">Un nouveau document a été uploadé sur la plateforme.</p>
-//       <div style="${STYLES.card}">
-//         ${iconValue(SVG.document, 'Titre', document.titre)}
-//         ${iconValue(SVG.tag, 'Type', document.type)}
-//         ${iconValue(SVG.clipboard, 'Description', document.description || 'Aucune description')}
-//         ${iconValue(SVG.user, 'Uploadé par', `${user.prenom} ${user.nom}`)}
-//         ${iconValue(SVG.calendar, 'Date', new Date().toLocaleString())}
-//         ${iconValue(SVG.upload, 'Fichier', document.fichierNom || 'Non spécifié')}
-//         ${iconValue(SVG.tag, 'Taille', document.fichierTaille ? `${(document.fichierTaille / 1024).toFixed(2)} KB` : 'Non spécifié')}
-//       </div>
-//       <div style="text-align: center; margin: 20px 0;">
-//         <a href="${membreLink}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir les documents</a>
-//       </div>
-//     `);
-//     await sendEmail(email, subject, html);
-//   }
-//   return true;
-// };
+const sendNewDocumentEmail = async (emails, document, user) => {
+  if (!Array.isArray(emails) || emails.length === 0) return true;
+  if (!document) throw new TypeError('Le document est requis');
+
+  const subject = `Nouveau document: ${document.titre || 'Sans titre'}`;
+  const uploader = [user?.prenom, user?.nom].filter(Boolean).join(' ') || 'Utilisateur inconnu';
+  const downloadLink = getDocumentDownloadLink(document) || `${FRONTEND_URL}/documents`;
+  let sent = 0;
+  let failed = 0;
+
+  for (const rawEmail of new Set(emails.map(email => String(email).trim()).filter(Boolean))) {
+    const html = emailLayout('Nouveau document', `
+      <p style="${STYLES.paragraph}">Un nouveau document a été uploadé sur la plateforme.</p>
+      <div style="${STYLES.card}">
+        ${iconValue(SVG.document, 'Titre', escapeHtml(document.titre))}
+        ${iconValue(SVG.tag, 'Type', escapeHtml(document.type))}
+        ${iconValue(SVG.clipboard, 'Description', escapeHtml(document.description || 'Aucune description'))}
+        ${iconValue(SVG.user, 'Uploadé par', escapeHtml(uploader))}
+        ${iconValue(SVG.calendar, 'Date', escapeHtml(new Date().toLocaleString('fr-FR')))}
+        ${iconValue(SVG.upload, 'Fichier', escapeHtml(document.fichierNom || 'Non spécifié'))}
+        ${iconValue(SVG.tag, 'Taille', escapeHtml(document.fichierTaille ? `${(document.fichierTaille / 1024).toFixed(2)} KB` : 'Non spécifié'))}
+      </div>
+      <div style="text-align: center; margin: 20px 0;">
+        <a href="${escapeHtml(downloadLink)}" download style="${STYLES.btn} ${STYLES.btnPrimary}">Télécharger le document</a>
+      </div>
+    `);
+
+    const result = await sendEmail(rawEmail, subject, html);
+    if (result === true) sent++;
+    else failed++;
+  }
+
+  return { sent, failed };
+};
 
 // ============================================================
 // 9. NOUVELLE TÂCHE ASSIGNÉE
@@ -470,24 +530,32 @@ const sendTaskCompletionEmailToPresident = async (presidentEmail, membre, task) 
 // 10. NOUVEL ÉVÉNEMENT
 // ============================================================
 
-// const sendNewEventEmail = async (email, membre, event) => {
-//   const subject = `Nouvel événement: ${event.titre}`;
-//   const html = emailLayout('Nouvel événement', `
-//     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
-//     <p style="${STYLES.paragraph}">Un nouvel événement a été créé sur la plateforme.</p>
-//     <div style="${STYLES.card}">
-//       ${iconValue(SVG.calendar, 'Titre', event.titre)}
-//       ${iconValue(SVG.tag, 'Type', event.type)}
-//       ${iconValue(SVG.clipboard, 'Description', event.description || 'Aucune description')}
-//       ${iconValue(SVG.calendar, 'Date', new Date(event.date).toLocaleString())}
-//       ${iconValue(SVG.pin, 'Lieu', event.lieu)}
-//     </div>
-//     <div style="text-align: center; margin: 20px 0;">
-//       <a href="${getMemberLink(membre, 'events')}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir les événements</a>
-//     </div>
-//   `);
-//   return sendEmail(email, subject, html);
-// };
+const sendNewEventEmail = async (email, membre, event) => {
+  if (!email || !membre || !event) {
+    throw new TypeError('Email, membre et événement sont requis');
+  }
+
+  const subject = `Nouvel événement: ${event.titre || 'Sans titre'}`;
+  const parsedEventDate = event.date ? new Date(event.date) : null;
+  const eventDate = parsedEventDate && !Number.isNaN(parsedEventDate.getTime())
+    ? parsedEventDate.toLocaleString('fr-FR')
+    : 'Date non spécifiée';
+  const html = emailLayout('Nouvel événement', `
+    <p style="${STYLES.greeting}">Bonjour <strong>${escapeHtml(membre.prenom)} ${escapeHtml(membre.nom)}</strong>,</p>
+    <p style="${STYLES.paragraph}">Un nouvel événement a été créé sur la plateforme.</p>
+    <div style="${STYLES.card}">
+      ${iconValue(SVG.calendar, 'Titre', escapeHtml(event.titre))}
+      ${iconValue(SVG.tag, 'Type', escapeHtml(event.type))}
+      ${iconValue(SVG.clipboard, 'Description', escapeHtml(event.description || 'Aucune description'))}
+      ${iconValue(SVG.calendar, 'Date', escapeHtml(eventDate))}
+      ${iconValue(SVG.pin, 'Lieu', escapeHtml(event.lieu || 'Non spécifié'))}
+    </div>
+    <div style="text-align: center; margin: 20px 0;">
+      <a href="${escapeHtml(getMemberLink(membre, 'events'))}" style="${STYLES.btn} ${STYLES.btnPrimary}">Voir les événements</a>
+    </div>
+  `);
+  return sendMail(email, subject, html);
+};
 
 
 
@@ -678,6 +746,9 @@ const sendContactNotificationToPresident = async (presidentEmail, contact) => {
 
 module.exports = {
   sendEmail,
+  sendMail: sendEmail,
+  getDocumentDownloadLink,
+  getSignedDocumentDownloadLink,
   sendRegistrationEmail,
   sendNewMemberNotificationToPresident,
   sendValidationAcceptedEmail,

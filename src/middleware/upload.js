@@ -9,12 +9,34 @@ const resourceTypeFor = (req, file) => {
   return 'raw';
 };
 
+const getDocumentPublicId = (file) => {
+  const originalName = String(file?.originalname || 'document');
+  const dotIndex = originalName.lastIndexOf('.');
+  const baseName = (dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName)
+    .replace(/[^\w.-]/g, '_')
+    .replace(/^[.]+|[.]+$/g, '');
+  let extension = dotIndex > 0
+    ? originalName.slice(dotIndex + 1).toLowerCase()
+    : '';
+
+  if (!/^[a-z0-9]+$/.test(extension)) extension = '';
+  if (!extension) {
+    extension = file?.mimetype === 'application/pdf'
+      ? 'pdf'
+      : 'docx';
+  }
+
+  return `jci-${baseName || 'document'}-${Date.now()}-${Math.round(Math.random() * 1E9)}.${extension}`;
+};
+
 const storage = new CloudinaryStorage({
   cloudinary,
   params: {
     folder: 'jci-uploads',
     resource_type: (req, file) => resourceTypeFor(req, file),
-    public_id: (req, file) => 'jci-' + Date.now() + '-' + Math.round(Math.random() * 1E9),
+    public_id: (req, file) => getDocumentPublicId(file),
+    type: 'upload',
+    access_mode: 'public',
   },
 });
 
@@ -56,4 +78,4 @@ const partnerLogoStorage = new CloudinaryStorage({
 
 const uploadPartnerLogo = multer({ storage: partnerLogoStorage, limits, fileFilter: filtreImage });
 
-module.exports = { uploadDocument, uploadMedia, uploadImage, uploadPartnerLogo };
+module.exports = { uploadDocument, uploadMedia, uploadImage, uploadPartnerLogo, getDocumentPublicId };

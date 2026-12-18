@@ -3,26 +3,24 @@
  *
  * Pourquoi ce fichier existe
  * --------------------------
- * Dans email.js, le bloc module.exports liste 22 noms en notation courte :
+ * Dans email.js, le bloc module.exports liste les fonctions sous forme courte :
  *
- *     module.exports = { sendEmail, ..., sendNewDocumentEmail, ... };
+ *     module.exports = { sendEmail, ..., sendNewEventEmail, ... };
  *
  * Les fonctions encore suspendues sont :
- *   sendNewDocumentEmail, sendNewEventEmail, sendNewPublicationEmail
+ *   sendNewPublicationEmail
  *
  * En JavaScript non strict, un identifiant non declare dans un objet est
  * d'abord cherche dans la portee globale. Definir global.<nom> AVANT le
  * require() suffit donc a evanter le ReferenceError au chargement :
  *
- *     ReferenceError: sendNewDocumentEmail is not defined
+ *     ReferenceError: sendNewPublicationEmail is not defined
  *
  * Ce shim doit donc etre require() AVANT email.js (fait en tete de server.js).
  * Aucun email n'est envoye : ce sont des no-op.
  */
 
 const NOTIFS_SUSPENDUES = [
-  'sendNewDocumentEmail',
-  'sendNewEventEmail',
   'sendNewPublicationEmail',
 ];
 

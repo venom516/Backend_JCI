@@ -1,7 +1,8 @@
 const Document = require('../models/Document');
 const Membre = require('../models/Membre');
-const { sendEmail, sendNewDocumentEmail } = require('../config/email');
+const { sendNewDocumentEmail } = require('../config/email');
 const { isValidTransition } = require('../services/stateMachine');
+const cloudinary = require('../config/cloudinary');
 
 // Mongoose renvoie une ValidationError quand un champ dépasse sa limite
 // (titre > 200, description > 500 caractères). C'est une erreur de saisie,
@@ -55,13 +56,18 @@ exports.uploadDocument = async (req, res) => {
       });
     }
 
+    const nomOriginal = String(req.file.originalname || 'document');
+    const aUneExtension = /\.[a-z0-9]+$/i.test(nomOriginal);
+    const extensionMIME = req.file.mimetype === 'application/pdf' ? 'pdf' : 'docx';
+    const fichierNom = aUneExtension ? nomOriginal : `${nomOriginal}.${extensionMIME}`;
+
     // Créer le document
     const document = await Document.create({
       titre,
       type,
       description: description || '',
       fichier: req.file.path,
-      fichierNom: req.file.originalname,
+      fichierNom,
       fichierTaille: req.file.size,
       createdBy: req.userId,
       eventId: eventId || null,
@@ -80,8 +86,8 @@ exports.uploadDocument = async (req, res) => {
     // Envoyer les emails
     if (emails.length > 0) {
       try {
-        await sendNewDocumentEmail(emails, document, req.user);
-        console.log(`Email envoyé à ${emails.length} administrateurs`);
+        const mailResult = await sendNewDocumentEmail(emails, document, req.user);
+        console.log(`Notification document: ${mailResult.sent} envoyé(s), ${mailResult.failed} échec(s)`);
       } catch (mailError) {
         console.warn('Notification non envoyée aux administrateurs:', mailError.message);
       }
@@ -453,7 +459,27 @@ exports.downloadDocument = async (req, res) => {
     const typeMime = types[extension] || 'application/octet-stream';
 
     try {
-      const reponse = await fetch(cible);
+      let downloadUrl = cible;
+      try {
+        const url = new URL(cible);
+        if (url.hostname.includes('cloudinary.com')) {
+          const marker = '/upload/';
+          const afterUpload = url.pathname.split(marker)[1];
+          const parts = afterUpload ? afterUpload.split('/').filter(Boolean) : [];
+          if (parts[0]?.startsWith('v') && /^\d+$/.test(parts[0].slice(1))) parts.shift();
+          const filename = parts.pop() || '';
+          const dotIndex = filename.lastIndexOf('.');
+          const format = dotIndex >= 0 ? filename.slice(dotIndex + 1).toLowerCase() : extension;
+          const publicId = [...parts, filename].join('/');
+          if (publicId) {
+            downloadUrl = cloudinary.signedRawDownloadUrl(publicId, format, nomFichier);
+          }
+        }
+      } catch (signatureError) {
+        console.warn('Impossible de signer le lien Cloudinary:', signatureError.message);
+      }
+
+      const reponse = await fetch(downloadUrl);
       if (!reponse.ok) {
         return res.status(502).json({
           success: false,
@@ -463,7 +489,11 @@ exports.downloadDocument = async (req, res) => {
       const buffer = Buffer.from(await reponse.arrayBuffer());
       res.setHeader('Content-Type', typeMime);
       res.setHeader('Content-Length', buffer.length);
-      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(nomFichier)}"`);
+      const safeName = String(nomFichier).replace(/[\r\n"]/g, '_');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeName.replace(/[^\\x20-\\x7E]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
+      );
       return res.send(buffer);
     } catch (erreur) {
       console.error('❌ Erreur lecture Cloudinary:', erreur);
