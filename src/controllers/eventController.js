@@ -1,5 +1,6 @@
 const Event = require('../models/Event');
 const Membre = require('../models/Membre');
+const News = require('../models/News');
 const { sendNewEventEmail } = require('../config/email');
 const { isValidTransition } = require('../services/stateMachine');
 
@@ -16,7 +17,7 @@ const { isValidTransition } = require('../services/stateMachine');
  * reconnu. On normalise les deux côtés en String.
  */
 const peutGererEvent = (req, event) => {
-  if (req.userRole === 'President' || req.userRole === 'ConseillerMedia') return true;
+  if (['President', 'ConseillerMedia', 'VPFD'].includes(req.userRole)) return true;
   if (!event || !event.createdBy || !req.userId) return false;
   return String(event.createdBy) === String(req.userId);
 };
@@ -59,6 +60,33 @@ exports.createEvent = async (req, res) => {
       createdBy: req.userId,
       status: 'planifiée'
     });
+
+    // Chaque nouvel événement crée automatiquement une actualité publiée,
+    // afin qu'il soit visible immédiatement dans les flux du site.
+    try {
+      await News.create({
+        titre: `Nouvel événement : ${event.titre}`,
+        contenu: [
+          event.description,
+          `Type : ${event.type}`,
+          `Lieu : ${event.lieu}`,
+          `Date : ${new Date(event.date).toLocaleString('fr-FR')}`,
+          event.dateFin
+            ? `Date de fin : ${new Date(event.dateFin).toLocaleString('fr-FR')}`
+            : null,
+          event.ordreDuJour
+            ? `Ordre du jour : ${event.ordreDuJour}`
+            : null
+        ].filter(Boolean).join('\n'),
+        image: event.image,
+        tags: ['Événement', event.type].filter(Boolean),
+        createdBy: req.userId,
+        status: 'publiée',
+        date: event.createdAt || new Date()
+      });
+    } catch (newsError) {
+      console.error(`❌ Création automatique de la news impossible pour l'événement ${event._id}:`, newsError.message);
+    }
 
     // Notifier les membres
     const membres = await Membre.find({ status: 'actif', archiver: { $ne: true } });

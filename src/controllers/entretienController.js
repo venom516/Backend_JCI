@@ -29,7 +29,7 @@ const syncStatutsEntretiens = async () => {
 
 exports.demanderEntretien = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Seul le président peut créer un entretien' });
     }
     const { date, dateFin, commentaire, lien, lieu, membre: membreId } = req.body;
@@ -166,7 +166,7 @@ exports.getEntretienById = async (req, res) => {
 
 exports.terminerEntretien = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Seul le président peut terminer un entretien' });
     }
     const entretien = await Entretien.findById(req.params.id);
@@ -188,7 +188,7 @@ exports.terminerEntretien = async (req, res) => {
 
 exports.approveEntretien = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Seul le président peut accepter' });
     }
     const entretien = await Entretien.findById(req.params.id).populate('membre');
@@ -227,7 +227,7 @@ exports.approveEntretien = async (req, res) => {
 
 exports.rejectEntretien = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Seul le président peut rejeter' });
     }
     const entretien = await Entretien.findById(req.params.id).populate('membre');
@@ -285,7 +285,7 @@ exports.updateEntretien = async (req, res) => {
     if (!entretien) {
       return res.status(404).json({ success: false, message: 'Entretien non trouvé' });
     }
-    if (entretien.membre.toString() !== req.userId && req.userRole !== 'President') {
+    if (entretien.membre.toString() !== req.userId && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Accès non autorisé' });
     }
     if (entretien.status !== 'planifié') {
@@ -322,7 +322,7 @@ exports.deleteEntretien = async (req, res) => {
     if (!entretien) {
       return res.status(404).json({ success: false, message: 'Entretien non trouvé' });
     }
-    if (entretien.createdBy.toString() !== req.userId && req.userRole !== 'President') {
+    if (entretien.createdBy.toString() !== req.userId && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Accès non autorisé' });
     }
     if (entretien.status !== 'planifié') {

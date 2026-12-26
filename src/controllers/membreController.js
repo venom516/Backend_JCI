@@ -111,7 +111,7 @@ exports.getMembreById = async (req, res) => {
       });
     }
 
-    if (req.userRole !== 'President' && req.userRole !== 'SecretaireGeneral' && req.userId.toString() !== req.params.id) {
+    if (!['President', 'SecretaireGeneral', 'VPFD'].includes(req.userRole) && req.userId.toString() !== req.params.id) {
       return res.status(403).json({
         success: false,
         message: 'Accès non autorisé'
@@ -143,7 +143,7 @@ exports.updateMembre = async (req, res) => {
       });
     }
 
-    if (req.userRole !== 'President' && req.userRole !== 'SecretaireGeneral' && req.userId.toString() !== req.params.id) {
+    if (!['President', 'SecretaireGeneral', 'VPFD'].includes(req.userRole) && req.userId.toString() !== req.params.id) {
       return res.status(403).json({
         success: false,
         message: 'Accès non autorisé'
@@ -208,7 +208,7 @@ exports.updateMembre = async (req, res) => {
     }
 
     // Si changement de rôle (seul l'Admin ou le Président peut le faire)
-    if (req.body.role && req.userRole !== 'President') {
+    if (req.body.role && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur peut modifier les rôles'
@@ -327,7 +327,7 @@ exports.updateMembre = async (req, res) => {
     }
 
     // Si changement de statut (seul l'Admin ou le Président peut le faire)
-    if (req.body.status && req.userRole !== 'President') {
+    if (req.body.status && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur peut modifier le statut'
@@ -445,7 +445,7 @@ exports.updateMembre = async (req, res) => {
 // ============================================================
 exports.validateMembre = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur ou le président peut valider les inscriptions'
@@ -563,7 +563,7 @@ exports.validateMembre = async (req, res) => {
 // ============================================================
 exports.suspendreMembre = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur ou le président peut suspendre des membres'
@@ -619,7 +619,7 @@ exports.suspendreMembre = async (req, res) => {
 // ============================================================
 exports.reactiverMembre = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur ou le président peut réactiver des membres'
@@ -675,7 +675,7 @@ exports.reactiverMembre = async (req, res) => {
 // ============================================================
 exports.bannirMembre = async (req, res) => {
   try {
-    if (req.userRole !== 'President') {
+    if (!['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul le président peut bannir des membres'
@@ -721,7 +721,7 @@ exports.bannirMembre = async (req, res) => {
 // ============================================================
 exports.deleteMembre = async (req, res) => {
   try {
-    if (req.userRole !== 'President' && req.userRole !== 'SecretaireGeneral') {
+    if (!['President', 'SecretaireGeneral', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Seul l\'administrateur peut supprimer des membres'
@@ -810,7 +810,7 @@ exports.hardDeleteMembre = async (req, res) => {
 // ============================================================
 exports.getStatsMembres = async (req, res) => {
   try {
-    if (req.userRole !== 'President' && req.userRole !== 'SecretaireGeneral') {
+    if (!['President', 'SecretaireGeneral', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Accès refusé'

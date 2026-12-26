@@ -235,10 +235,21 @@ exports.verifyEmail = async (req, res) => {
       });
     }
 
-    // ✅ Notifier le président
-    const president = await Membre.findOne({ role: 'President' });
-    if (president && president.email) {
-      await sendNewMemberNotificationToPresident(president.email, membre);
+    // Notifier le Président et tous les VPFD
+    const responsables = await Membre.find({
+      role: { $in: ['President', 'VPFD'] },
+      archiver: { $ne: true },
+      status: { $ne: 'refusé' }
+    }).select('email role');
+    const emailsEnvoyes = new Set();
+    for (const responsable of responsables) {
+      if (!responsable.email || emailsEnvoyes.has(responsable.email.toLowerCase())) continue;
+      emailsEnvoyes.add(responsable.email.toLowerCase());
+      try {
+        await sendNewMemberNotificationToPresident(responsable.email, membre);
+      } catch (notifError) {
+        console.error(`❌ Erreur notification nouvelle inscription à ${responsable.email}:`, notifError);
+      }
     }
 
     res.json({
@@ -309,10 +320,21 @@ exports.verifyEmailByToken = async (req, res) => {
 
     if (isNewMember) {
       try {
-        const president = await Membre.findOne({ role: 'President' });
-        if (president && president.email) {
-          await sendNewMemberNotificationToPresident(president.email, updated);
-          console.log(`📧 Notification envoyée au Président (${president.email})`);
+        const responsables = await Membre.find({
+          role: { $in: ['President', 'VPFD'] },
+          archiver: { $ne: true },
+          status: { $ne: 'refusé' }
+        }).select('email role');
+        const emailsEnvoyes = new Set();
+        for (const responsable of responsables) {
+          if (!responsable.email || emailsEnvoyes.has(responsable.email.toLowerCase())) continue;
+          emailsEnvoyes.add(responsable.email.toLowerCase());
+          try {
+            await sendNewMemberNotificationToPresident(responsable.email, updated);
+            console.log(`📧 Notification nouvelle inscription envoyée à ${responsable.email}`);
+          } catch (notifError) {
+            console.error(`❌ Erreur notification nouvelle inscription à ${responsable.email}:`, notifError);
+          }
         }
       } catch (notifError) {
         console.error('❌ Erreur notification président:', notifError);

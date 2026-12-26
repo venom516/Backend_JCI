@@ -7,7 +7,8 @@ const {
   getSGDashboard,
   getMediaDashboard,
   getAdminDashboard,
-  getMembreDashboard
+  getMembreDashboard,
+  getVPFDDashboard
 } = require('../controllers/dashboardController');
 
 // Route générique selon le rôle
@@ -24,6 +25,9 @@ router.get('/me', auth, async (req, res) => {
         break;
       case 'ConseillerMedia':
         dashboard = await getMediaDashboard(req, res);
+        break;
+      case 'VPFD':
+        dashboard = await getVPFDDashboard(req, res);
         break;
       case 'Admin':
         dashboard = await getAdminDashboard(req, res);
@@ -44,6 +48,7 @@ router.get('/president', auth, role.isPresident, getPresidentDashboard);
 router.get('/sg', auth, role.isSecretaireGeneral, getSGDashboard);
 router.get('/media', auth, role.isConseillerMedia, getMediaDashboard);
 router.get('/admin', auth, role.isUserManager, getAdminDashboard);
+router.get('/vpfd', auth, role.isVPFDOrPresident, getVPFDDashboard);
 router.get('/membre', auth, getMembreDashboard);
 
 module.exports = router;

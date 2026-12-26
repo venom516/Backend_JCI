@@ -80,6 +80,7 @@ exports.getPresidentDashboard = async (req, res) => {
       membreRepartition,
       repartitionSexe,
       repartitionProfession,
+      repartitionAdresse,
       statistiquesMensuelles
     ] = await Promise.all([
       monthlyAggregation(Membre, 'createdAt', { role: { $ne: 'SuperAdmin' } }),
@@ -104,6 +105,14 @@ exports.getPresidentDashboard = async (req, res) => {
         { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } } },
         { $group: { _id: { $ifNull: ['$travailOuEtude', { $ifNull: ['$situationProfessionnelle', ''] }] }, count: { $sum: 1 } } },
         { $sort: { count: -1 } }
+      ]),
+      Membre.aggregate([
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true }, adresse: { $nin: [null, ''] } } },
+        { $project: { adresse: { $trim: { input: { $toLower: '$adresse' } } } } },
+        { $match: { adresse: { $ne: '' } } },
+        { $group: { _id: '$adresse', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
       ]),
       (async () => {
         const eventsByMonth = await monthlyAggregation(Event);
@@ -156,7 +165,7 @@ exports.getPresidentDashboard = async (req, res) => {
           totalNews, newsPubliees, entretiensEnAttente, documents,
           entretiensProgrammes, totalActions, publicationsMedia },
         upcomingEvents, recentTasks, newMembers,
-        chartData: { inscriptionEvolution, entretienEvolution, membreRepartition, repartitionSexe, repartitionProfession, statistiquesMensuelles },
+        chartData: { inscriptionEvolution, entretienEvolution, membreRepartition, repartitionSexe, repartitionProfession, repartitionAdresse, statistiquesMensuelles },
         recentActivities
       }
     });
@@ -265,6 +274,75 @@ exports.getAdminDashboard = async (req, res) => {
     });
   } catch (error) {
     console.error('❌ Erreur dashboard admin:', error);
+    res.status(500).json({ success: false, message: 'Erreur serveur' });
+  }
+};
+
+exports.getVPFDDashboard = async (req, res) => {
+  try {
+    const userId = req.userId;
+    const [
+      totalMembres,
+      actifs,
+      enAttente,
+      nouveauxMois,
+      tasks,
+      tasksEnCours,
+      tasksTerminees,
+      repartitionSexe,
+      repartitionProfession,
+      repartitionAdresse,
+      upcomingEvents,
+      myTasks
+    ] = await Promise.all([
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, archiver: { $ne: true }, status: { $ne: 'refusé' } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, status: 'en-attente', archiver: { $ne: true } }),
+      Membre.countDocuments({ role: { $ne: 'SuperAdmin' }, createdAt: { $gte: startOfMonth() }, archiver: { $ne: true } }),
+      Task.countDocuments({ membre: userId }),
+      Task.countDocuments({ membre: userId, statut: { $in: ['en-cours', 'assignée'] } }),
+      Task.countDocuments({ membre: userId, statut: 'terminée' }),
+      Membre.aggregate([
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } } },
+        { $group: { _id: { $ifNull: ['$sexe', ''] }, count: { $sum: 1 } } }
+      ]),
+      Membre.aggregate([
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true } } },
+        { $group: { _id: { $ifNull: ['$travailOuEtude', { $ifNull: ['$situationProfessionnelle', ''] }] }, count: { $sum: 1 } } }
+      ]),
+      Membre.aggregate([
+        { $match: { role: { $ne: 'SuperAdmin' }, status: 'actif', archiver: { $ne: true }, adresse: { $nin: [null, ''] } } },
+        { $project: { adresse: { $trim: { input: { $toLower: '$adresse' } } } } },
+        { $match: { adresse: { $ne: '' } } },
+        { $group: { _id: '$adresse', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 10 }
+      ]),
+      Event.find({ date: { $gte: now() }, status: { $ne: 'annulée' } })
+        .sort({ date: 1 }).limit(5).populate('createdBy', 'nom prenom'),
+      Task.find({ membre: userId }).sort({ deadline: 1 }).limit(10)
+        .populate('createdBy', 'nom prenom')
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        stats: {
+          totalMembres,
+          actifs,
+          enAttente,
+          nouveauxMois,
+          tasks,
+          tasksEnCours,
+          tasksTerminees
+        },
+        chartData: { repartitionSexe, repartitionProfession, repartitionAdresse },
+        upcomingEvents,
+        myTasks
+      }
+    });
+  } catch (error) {
+    console.error('❌ Erreur dashboard VPFD:', error);
     res.status(500).json({ success: false, message: 'Erreur serveur' });
   }
 };

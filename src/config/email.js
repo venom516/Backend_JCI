@@ -74,6 +74,21 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;');
 
+// Convertit le texte saisi dans un Textarea en HTML sûr pour les emails.
+// Les retours à la ligne et les espaces sont conservés. Le gras Markdown
+// (**texte**) reste lisible sans permettre l'injection de HTML.
+const textareaToEmailHtml = (value) => {
+  const escaped = escapeHtml(value).replace(/\r\n?/g, '\n');
+  const formatted = escaped
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/_(.+?)_/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+
+  return `<span style="display: inline-block; white-space: pre-wrap; word-break: break-word;">${formatted}</span>`;
+};
+
 // ============================================================
 // SVG ICONS - Professionnels, compatibles email
 // ============================================================
@@ -165,9 +180,10 @@ const iconTag = (svg, label) => `
 const iconValue = (svg, label, value) => `
   <div style="display: flex; align-items: flex-start; gap: 10px; margin: 6px 0;">
     <div style="flex-shrink: 0; width: 24px; height: 24px; margin-top: 1px;">${svg}</div>
-    <div style="flex: 1;">
+    <div style="flex: 1; align-items: flex-start; justify-content: flex-start;">
       <strong style="color: #64748b; font-size: 13px; font-weight: 600;">${label}:</strong>
-      <span style="color: #1e293b; font-size: 14px; margin-left: 4px;">${value}</span>
+      <br/>
+      <span style="color: #1e293b; font-size: 14px;">${value}</span>
     </div>
   </div>
 `;
@@ -247,17 +263,17 @@ const sendRegistrationEmail = async (email, nom, prenom, token) => {
 // 2. INSCRIPTION - NOTIFICATION AU PRÉSIDENT
 // ============================================================
 
-const sendNewMemberNotificationToPresident = async (presidentEmail, membre) => {
+const sendNewMemberNotificationToPresident = async (recipientEmail, membre) => {
   const subject = `Nouvelle inscription: ${membre.prenom} ${membre.nom}`;
-  let presidentToken = '';
+  let recipientToken = '';
   try {
-    const president = await Membre.findOne({ email: presidentEmail });
-    if (president) {
-      presidentToken = jwt.sign({ id: president._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const recipient = await Membre.findOne({ email: recipientEmail });
+    if (recipient) {
+      recipientToken = jwt.sign({ id: recipient._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
     }
   } catch { }
   const html = emailLayout('Nouvelle inscription', `
-    <p style="${STYLES.paragraph}">Un nouveau membre s'est inscrit et attend votre validation.</p>
+    <p style="${STYLES.paragraph}">Un nouveau membre s'est inscrit et attend la validation.</p>
     <div style="${STYLES.card}">
       ${iconValue(SVG.user, 'Nom', `${membre.nom} ${membre.prenom}`)}
       ${iconValue(SVG.mail, 'Email', membre.email)}
@@ -265,10 +281,10 @@ const sendNewMemberNotificationToPresident = async (presidentEmail, membre) => {
       ${iconValue(SVG.tag, 'Situation', membre.situationProfessionnelle || 'Non renseigné')}
     </div>
     <div style="text-align: center; margin: 12px 0;">
-      <a href="${FRONTEND_URL}/auth/president-link?token=${presidentToken}&membreId=${membre._id}" style="${STYLES.btn} ${STYLES.btnPrimary}; margin-bottom: 8px;">Ajouter un entretien</a>
+      <a href="${FRONTEND_URL}/auth/president-link?token=${recipientToken}&membreId=${membre._id}" style="${STYLES.btn} ${STYLES.btnPrimary}; margin-bottom: 8px;">Ajouter un entretien</a>
     </div>
   `);
-  return sendEmail(presidentEmail, subject, html);
+  return sendEmail(recipientEmail, subject, html);
 };
 
 // ============================================================
@@ -286,7 +302,7 @@ const sendValidationAcceptedEmail = async (membre, entretien) => {
     <div style="${STYLES.cardGreen}">
       <h3 style="color: #22C55E; margin: 0 0 10px 0; font-size: 15px;">${SVG.calendar} Entretien de bienvenue</h3>
       ${iconValue(SVG.calendar, 'Date', new Date(entretien.date).toLocaleString())}
-      ${iconValue(SVG.clipboard, 'Commentaire', entretien.commentaire || 'Aucun')}
+      ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun'))}
       <p style="color: #475569; font-size: 13px; margin: 8px 0 0 0;">Un entretien a été planifié pour vous accueillir dans l'association.</p>
     </div>
   `);
@@ -316,7 +332,7 @@ const sendInterviewEmail = async (membre, entretien) => {
       ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR'))}
       ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR')) : ''}
       ${iconValue(SVG.pin, 'Lieu', lieu)}
-      ${iconValue(SVG.clipboard, 'Commentaire', entretien.commentaire || 'Aucun commentaire')}
+      ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun commentaire'))}
     </div>
     <p style="${STYLES.paragraph}">Merci de vous présenter à la date et au lieu indiqués.</p>
   `);
@@ -336,7 +352,7 @@ const sendInterviewUpdatedEmail = async (membre, entretien) => {
       ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR'))}
       ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR')) : ''}
       ${iconValue(SVG.pin, 'Lieu', lieu)}
-      ${iconValue(SVG.clipboard, 'Commentaire', entretien.commentaire || 'Aucun commentaire')}
+      ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun commentaire'))}
     </div>
     <p style="${STYLES.paragraph}">Merci de vous présenter à la date et au lieu indiqués.</p>
   `);
@@ -575,7 +591,7 @@ const sendEntretienRejectedEmail = async (email, membre, entretien) => {
     le Président n'a pas retenu votre candidature.</p>
     <div style="${STYLES.cardRed || STYLES.cardYellow}">
       ${iconValue(SVG.calendar, 'Date', new Date(entretien.date).toLocaleString('fr-FR'))}
-      ${iconValue(SVG.clipboard, 'Commentaire', entretien.commentaire || 'Aucun')}
+      ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun'))}
     </div>
     <p style="${STYLES.paragraph}">Si vous avez des questions, veuillez contacter l'association.</p>
   `);

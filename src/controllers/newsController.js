@@ -173,7 +173,7 @@ exports.updateNews = async (req, res) => {
       });
     }
 
-    if (news.createdBy.toString() !== String(req.userId) && req.userRole !== 'President') {
+    if (news.createdBy.toString() !== String(req.userId) && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Accès non autorisé'
@@ -235,7 +235,7 @@ exports.deleteNews = async (req, res) => {
       });
     }
 
-    if (news.createdBy.toString() !== String(req.userId) && req.userRole !== 'President') {
+    if (news.createdBy.toString() !== String(req.userId) && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Accès non autorisé'
@@ -272,7 +272,7 @@ exports.publishNews = async (req, res) => {
 
     // Acceptation : le President ou un Conseiller Media ( meme si l'actualite
     // n'a pas ete creee par lui ).
-    const peutAccepter = req.userRole === 'President' || req.userRole === 'ConseillerMedia';
+    const peutAccepter = ['President', 'ConseillerMedia', 'VPFD'].includes(req.userRole);
     if (!peutAccepter && news.createdBy.toString() !== String(req.userId)) {
       return res.status(403).json({
         success: false,
@@ -347,7 +347,7 @@ exports.archiveNews = async (req, res) => {
       });
     }
 
-    if (news.createdBy.toString() !== String(req.userId) && req.userRole !== 'President') {
+    if (news.createdBy.toString() !== String(req.userId) && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({
         success: false,
         message: 'Accès non autorisé'

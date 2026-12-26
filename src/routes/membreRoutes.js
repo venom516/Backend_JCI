@@ -40,7 +40,7 @@ router.post('/', auth, role.isUserManager, createMembre);
 router.get('/stats/public', getPublicStats);
 
 // GET - Statistiques
-router.get('/stats', auth, role.hasRole(['Admin', 'President', 'SecretaireGeneral']), getStatsMembres);
+router.get('/stats', auth, role.hasRole(['Admin', 'President', 'SecretaireGeneral', 'VPFD']), getStatsMembres);
 
 // GET - Tous les rôles distincts
 router.get('/roles-list', auth, getAllRoles);
@@ -73,13 +73,13 @@ router.get('/:id', auth, validateObjectId, getMembreById);
 router.put('/:id', auth, validateObjectId, sanitizeInput, validateMembreUpdate, updateMembre);
 
 // PUT - Valider un membre (Admin / Président)
-router.put('/:id/validate', auth, role.hasRole(['Admin', 'President']), validateObjectId, validateMembre);
+router.put('/:id/validate', auth, role.hasRole(['Admin', 'President', 'VPFD']), validateObjectId, validateMembre);
 
 // PUT - Accepter un membre (Président) avec date d'entretien
-router.put('/:id/accept', auth, role.isPresident, validateObjectId, acceptMember);
+router.put('/:id/accept', auth, role.isVPFDOrPresident, validateObjectId, acceptMember);
 
 // PUT - Rejeter un membre (Président)
-router.put('/:id/reject', auth, role.isPresident, validateObjectId, rejectMember);
+router.put('/:id/reject', auth, role.isVPFDOrPresident, validateObjectId, rejectMember);
 
 // PUT - Suspendre un membre
 router.put('/:id/suspendre', auth, role.isUserManager, validateObjectId, suspendreMembre);
@@ -88,7 +88,7 @@ router.put('/:id/suspendre', auth, role.isUserManager, validateObjectId, suspend
 router.put('/:id/reactiver', auth, role.isUserManager, validateObjectId, reactiverMembre);
 
 // PUT - Bannir un membre (Président seulement)
-router.put('/:id/bannir', auth, role.isPresident, validateObjectId, bannirMembre);
+router.put('/:id/bannir', auth, role.isVPFDOrPresident, validateObjectId, bannirMembre);
 
 // DELETE - Supprimer un membre
 router.delete('/:id', auth, role.isUserManager, validateObjectId, deleteMembre);
