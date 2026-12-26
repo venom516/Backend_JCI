@@ -267,7 +267,12 @@ const sendNewMemberNotificationToPresident = async (recipientEmail, membre) => {
   const subject = `Nouvelle inscription: ${membre.prenom} ${membre.nom}`;
   let recipientToken = '';
   try {
-    const recipient = await Membre.findOne({ email: recipientEmail });
+    const recipient = await Membre.findOne({
+      $or: [
+        { email: recipientEmail },
+        { emailPoste: recipientEmail }
+      ]
+    });
     if (recipient) {
       recipientToken = jwt.sign({ id: recipient._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
     }

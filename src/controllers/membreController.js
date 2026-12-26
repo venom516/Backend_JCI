@@ -6,6 +6,7 @@ const Entretien = require('../models/Entretien');
 const Task = require('../models/Task');
 const Event = require('../models/Event');
 const News = require('../models/News');
+const { getRolePostEmail } = require('../utils/roleEmails');
 const { isValidTransition } = require('../services/stateMachine');
 const { 
   sendEmail,
@@ -506,10 +507,11 @@ exports.validateMembre = async (req, res) => {
       console.log(`📧 Email entretien envoyé à ${membre.email}`);
 
       // Envoyer email au président
-      const president = await Membre.findOne({ role: 'President' });
+      const president = await Membre.findOne({ role: 'President' }).select('email emailPoste');
       if (president) {
-        await sendValidationConfirmationToPresident(president.email, membre, entretien);
-        console.log(`📧 Email confirmation envoyé à ${president.email}`);
+        const recipientEmail = president.emailPoste || getRolePostEmail('President') || president.email;
+        await sendValidationConfirmationToPresident(recipientEmail, membre, entretien);
+        console.log(`📧 Email confirmation envoyé à ${recipientEmail}`);
       }
 
       return res.json({

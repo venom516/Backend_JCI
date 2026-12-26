@@ -4,6 +4,7 @@ const Membre = require('../models/Membre');
 const jwt = require('jsonwebtoken');
 const validator = require('validator');
 const crypto = require('crypto');
+const { getRolePostEmail } = require('../utils/roleEmails');
 const { 
   sendRegistrationEmail,
   sendNewMemberNotificationToPresident,
@@ -240,13 +241,14 @@ exports.verifyEmail = async (req, res) => {
       role: { $in: ['President', 'VPFD'] },
       archiver: { $ne: true },
       status: { $ne: 'refusé' }
-    }).select('email role');
+    }).select('email emailPoste role');
     const emailsEnvoyes = new Set();
     for (const responsable of responsables) {
-      if (!responsable.email || emailsEnvoyes.has(responsable.email.toLowerCase())) continue;
-      emailsEnvoyes.add(responsable.email.toLowerCase());
+      const recipientEmail = responsable.emailPoste || getRolePostEmail(responsable.role);
+      if (!recipientEmail || emailsEnvoyes.has(recipientEmail.toLowerCase())) continue;
+      emailsEnvoyes.add(recipientEmail.toLowerCase());
       try {
-        await sendNewMemberNotificationToPresident(responsable.email, membre);
+        await sendNewMemberNotificationToPresident(recipientEmail, membre);
       } catch (notifError) {
         console.error(`❌ Erreur notification nouvelle inscription à ${responsable.email}:`, notifError);
       }
@@ -324,14 +326,15 @@ exports.verifyEmailByToken = async (req, res) => {
           role: { $in: ['President', 'VPFD'] },
           archiver: { $ne: true },
           status: { $ne: 'refusé' }
-        }).select('email role');
+        }).select('email emailPoste role');
         const emailsEnvoyes = new Set();
         for (const responsable of responsables) {
-          if (!responsable.email || emailsEnvoyes.has(responsable.email.toLowerCase())) continue;
-          emailsEnvoyes.add(responsable.email.toLowerCase());
+          const recipientEmail = responsable.emailPoste || getRolePostEmail(responsable.role);
+          if (!recipientEmail || emailsEnvoyes.has(recipientEmail.toLowerCase())) continue;
+          emailsEnvoyes.add(recipientEmail.toLowerCase());
           try {
-            await sendNewMemberNotificationToPresident(responsable.email, updated);
-            console.log(`📧 Notification nouvelle inscription envoyée à ${responsable.email}`);
+            await sendNewMemberNotificationToPresident(recipientEmail, updated);
+            console.log(`📧 Notification nouvelle inscription envoyée à ${recipientEmail}`);
           } catch (notifError) {
             console.error(`❌ Erreur notification nouvelle inscription à ${responsable.email}:`, notifError);
           }

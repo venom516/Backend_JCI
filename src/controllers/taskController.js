@@ -4,6 +4,7 @@ const Task = require('../models/Task');
 const Membre = require('../models/Membre');
 const { sendTaskAssignmentEmail, sendTaskCompletionEmailToPresident } = require('../config/email');
 const { isValidTransition } = require('../services/stateMachine');
+const { getRolePostEmail } = require('../utils/roleEmails');
 
 const STATUTS_TACHE = ['créée', 'assignée', 'en-cours', 'en-révision', 'terminée', 'annulée'];
 // États finaux : une tâche « terminée » (acceptée) ou « annulée » est clôturée.
@@ -284,10 +285,11 @@ exports.updateTaskStatus = async (req, res) => {
 
     if (statut === 'terminée' && task.membre?.email) {
       try {
-        const president = await Membre.findOne({ role: 'President' }).select('email');
-        if (president?.email) {
-          await sendTaskCompletionEmailToPresident(president.email, task.membre, updated);
-          console.log(`📧 Notification de tâche terminée envoyée à ${president.email}`);
+        const president = await Membre.findOne({ role: 'President' }).select('email emailPoste');
+        const recipientEmail = president?.emailPoste || getRolePostEmail('President') || president?.email;
+        if (recipientEmail) {
+          await sendTaskCompletionEmailToPresident(recipientEmail, task.membre, updated);
+          console.log(`📧 Notification de tâche terminée envoyée à ${recipientEmail}`);
         }
       } catch (emailErr) {
         console.error(`❌ Erreur notification tâche terminée au président:`, emailErr.message);

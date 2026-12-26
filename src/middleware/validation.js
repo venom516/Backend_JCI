@@ -104,6 +104,7 @@ const schemas = {
         return null;
       }
     },
+    emailPoste: { required: false, type: 'email' },
     telephone: { 
       required: false, 
       type: 'string',

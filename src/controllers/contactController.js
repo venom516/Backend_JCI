@@ -1,6 +1,7 @@
 const Contact = require('../models/Contact');
 const Membre = require('../models/Membre');
 const { sendContactNotificationToPresident } = require('../config/email');
+const { getRolePostEmail } = require('../utils/roleEmails');
 
 exports.submitContact = async (req, res) => {
   try {
@@ -15,9 +16,13 @@ exports.submitContact = async (req, res) => {
 
     const contact = await Contact.create({ nom, email, message });
 
-    const president = await Membre.findOne({ role: 'President', status: 'actif' });
+    const president = await Membre.findOne({ role: 'President', status: 'actif' })
+      .select('email emailPoste');
     if (president) {
-      await sendContactNotificationToPresident(president.email, contact);
+      await sendContactNotificationToPresident(
+        president.emailPoste || getRolePostEmail('President') || president.email,
+        contact
+      );
     }
 
     res.status(201).json({
