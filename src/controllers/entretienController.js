@@ -65,7 +65,10 @@ exports.demanderEntretien = async (req, res) => {
       console.log(`♻️ ${anciens.length} entretien(s) précédent(s) supprimé(s) pour ce membre`);
     }
     const entretien = await Entretien.create({
-      membre: targetMembre, date, dateFin, commentaire, lien, lieu,
+      membre: targetMembre,
+      date: new Date(date).toISOString(),
+      dateFin: new Date(dateFin).toISOString(),
+      commentaire, lien, lieu,
       createdBy: req.userId, status: 'planifié'
     });
 
@@ -288,15 +291,18 @@ exports.updateEntretien = async (req, res) => {
     if (entretien.membre.toString() !== req.userId && !['President', 'VPFD'].includes(req.userRole)) {
       return res.status(403).json({ success: false, message: 'Accès non autorisé' });
     }
-    if (entretien.status !== 'planifié') {
-      return res.status(400).json({ success: false, message: 'Seul un entretien planifié peut être modifié' });
+    if (['accepté', 'rejeté'].includes(entretien.status)) {
+      return res.status(400).json({ success: false, message: 'Cet entretien ne peut plus être modifié' });
     }
     const dateEffective = req.body.date || entretien.date;
     const dateFinEffective = req.body.dateFin || entretien.dateFin;
     if (dateFinEffective && new Date(dateFinEffective) <= new Date(dateEffective)) {
       return res.status(400).json({ success: false, message: 'La date de fin doit être après la date de début' });
     }
-    const updated = await Entretien.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const updateData = { ...req.body };
+    if (req.body.date) updateData.date = new Date(req.body.date).toISOString();
+    if (req.body.dateFin) updateData.dateFin = new Date(req.body.dateFin).toISOString();
+    const updated = await Entretien.findByIdAndUpdate(req.params.id, updateData, { new: true, runValidators: true });
 
     // Notifier le membre que son entretien a été modifié
     try {

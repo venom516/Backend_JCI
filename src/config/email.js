@@ -334,8 +334,8 @@ const sendInterviewEmail = async (membre, entretien) => {
     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
     <p style="${STYLES.paragraph}">Un entretien de bienvenue a été planifié pour vous accueillir au sein de JCI Sidi Mansour.</p>
     <div style="${STYLES.cardGreen}">
-      ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR'))}
-      ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR')) : ''}
+      ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis' }))}
+      ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis' })) : ''}
       ${iconValue(SVG.pin, 'Lieu', lieu)}
       ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun commentaire'))}
     </div>
@@ -354,8 +354,8 @@ const sendInterviewUpdatedEmail = async (membre, entretien) => {
     <p style="${STYLES.greeting}">Bonjour <strong>${membre.prenom} ${membre.nom}</strong>,</p>
     <p style="${STYLES.paragraph}">Les informations de votre entretien ont été modifiées par le Président. Veuillez en prendre note :</p>
     <div style="${STYLES.card}">
-      ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR'))}
-      ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR')) : ''}
+      ${iconValue(SVG.calendar, 'Date de début', new Date(entretien.date).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis' }))}
+      ${entretien.dateFin ? iconValue(SVG.calendar, 'Date de fin', new Date(entretien.dateFin).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis' })) : ''}
       ${iconValue(SVG.pin, 'Lieu', lieu)}
       ${iconValue(SVG.clipboard, 'Commentaire', textareaToEmailHtml(entretien.commentaire || 'Aucun commentaire'))}
     </div>

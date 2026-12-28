@@ -11,8 +11,6 @@ const { isValidTransition } = require('../services/stateMachine');
 const { 
   sendEmail,
   sendEmailChangeVerification,
-  sendValidationConfirmationToPresident,
-  sendInterviewEmail,
   sendValidationAccepteeEmail,
   sendRejectionEmail,
   sendSuspensionEmail,
@@ -491,39 +489,10 @@ exports.validateMembre = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Ce membre ne peut pas être validé' });
       }
 
-      // Créer un entretien automatique - le membre reste 'en-attente'
-      // jusqu'à l'acceptation de l'entretien par le Président
-      const debut = new Date();
-      debut.setDate(debut.getDate() + 7);
-      debut.setHours(9, 0, 0, 0);
-      const fin = new Date(debut);
-      fin.setHours(17, 0, 0, 0);
-
-      const entretien = await Entretien.create({
-        membre: membre._id,
-        date: debut,
-        dateFin: fin,
-        commentaire: 'Entretien de bienvenue suite à la validation du compte',
-        createdBy: req.userId,
-        status: 'planifié'
-      });
-
-      // Envoyer email au membre
-      await sendInterviewEmail(membre, entretien);
-      console.log(`📧 Email entretien envoyé à ${membre.email}`);
-
-      // Envoyer email au président
-      const president = await Membre.findOne({ role: 'President' }).select('email emailPoste');
-      if (president) {
-        const recipientEmail = president.emailPoste || getRolePostEmail('President') || president.email;
-        await sendValidationConfirmationToPresident(recipientEmail, membre, entretien);
-        console.log(`📧 Email confirmation envoyé à ${recipientEmail}`);
-      }
-
       return res.json({
         success: true,
-        message: '✅ Entretien planifié. Le membre sera activé après acceptation de l\'entretien.',
-        data: { membre, entretien }
+        message: '✅ Inscription validée. Planifiez maintenant l’entretien avec une date de début et une date de fin.',
+        data: { membre, entretien: null }
       });
 
     // ============================================================
