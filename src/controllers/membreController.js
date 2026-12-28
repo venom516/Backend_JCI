@@ -341,6 +341,12 @@ exports.updateMembre = async (req, res) => {
       req.body.status = 'suspendu';
     }
 
+    // L'adresse de poste est fixée par le rôle et ne peut pas être modifiée
+    // manuellement. Elle est recalculée à chaque mise à jour de membre.
+    delete req.body.emailPoste;
+    const effectiveRole = req.body.role || membre.role;
+    req.body.emailPoste = getRolePostEmail(effectiveRole) || null;
+
     // Upload photo to Cloudinary if base64
     if (req.body.photo && req.body.photo.startsWith('data:')) {
       const result = await cloudinary.uploader.upload(req.body.photo, { folder: 'jci-uploads/members' });
