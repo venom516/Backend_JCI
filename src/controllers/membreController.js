@@ -17,16 +17,31 @@ const {
   sendReactivationEmail
 } = require('../config/email');
 
+const PPI_ROLE = 'Past President Immédiat';
+const LEGACY_PPI_ROLE = 'PPI';
+const normalizeRoleName = (role) => role === LEGACY_PPI_ROLE ? PPI_ROLE : role;
+const roleNamesFor = (role) => role === PPI_ROLE ? [PPI_ROLE, LEGACY_PPI_ROLE] : [role];
+const normalizeMembreRoles = (membre) => {
+  const data = membre.toObject ? membre.toObject() : { ...membre };
+  data.role = normalizeRoleName(data.role);
+  data.roleSecondaire = normalizeRoleName(data.roleSecondaire);
+  return data;
+};
+
 // ============================================================
 // Rôles uniques (ne peuvent être attribués qu'à une seule personne)
 // ============================================================
 const UNIQUE_ROLES = [
   'President',
   'Conseiller Juridique',
+  PPI_ROLE,
+  'VPPRE',
+  'VPFD',
+  'Tresorie',
+  'SecretaireGeneral',
   'ConseillerMedia',
   'Conseiller IT',
   'Conseiller 100% Efficacité',
-  'PPI',
   'Directeur Exécutif'
 ];
 
@@ -59,7 +74,7 @@ exports.getMembres = async (req, res) => {
       const statuses = status.split(',').map(s => s.trim());
       filter.status = statuses.length > 1 ? { $in: statuses } : statuses[0];
     }
-    if (role) filter.$and = [{ role }];
+    if (role) filter.$and = [{ role: { $in: roleNamesFor(normalizeRoleName(role)) } }];
     if (search) {
       filter.$or = [
         { nom: { $regex: search, $options: 'i' } },
@@ -87,7 +102,7 @@ exports.getMembres = async (req, res) => {
       count: total,
       page: parseInt(page),
       totalPages: Math.ceil(total / parseInt(limit)),
-      data: membres
+      data: membres.map(normalizeMembreRoles)
     });
   } catch (error) {
     console.error('❌ Erreur getMembres:', error);
@@ -119,7 +134,7 @@ exports.getMembreById = async (req, res) => {
 
     res.json({
       success: true,
-      data: membre
+      data: normalizeMembreRoles(membre)
     });
   } catch (error) {
     console.error('❌ Erreur getMembreById:', error);
@@ -164,10 +179,17 @@ exports.updateMembre = async (req, res) => {
       });
     }
 
-    // Vérifier si l'email change
-    const emailChanged = req.body.email && req.body.email !== membre.email;
+    if (req.body.role) req.body.role = normalizeRoleName(req.body.role);
+    if (req.body.roleSecondaire) req.body.roleSecondaire = normalizeRoleName(req.body.roleSecondaire);
+
+    const roleChanged = Boolean(req.body.role) && req.body.role !== membre.role;
     const oldEmail = membre.email;
-    const newEmail = req.body.email;
+    const newEmail = typeof req.body.email === 'string'
+      ? req.body.email.trim().toLowerCase()
+      : req.body.email;
+    if (typeof newEmail === 'string') req.body.email = newEmail;
+    const emailChanged = Boolean(newEmail) &&
+      newEmail !== String(membre.email || '').trim().toLowerCase();
 
     // Si l'email change, vérifier s'il est déjà pris
     if (emailChanged) {
@@ -236,13 +258,18 @@ exports.updateMembre = async (req, res) => {
           });
         }
         // Un poste unique ne peut pas être occupé deux fois : on compte en
-        // ignorant ce membre et les comptes supprimés.
+        // ignorant ce membre et les comptes supprimés, y compris les rôles
+        // secondaires déjà attribués.
         if (UNIQUE_ROLES.includes(second)) {
+          const roleNames = roleNamesFor(second);
           const dejaPris = await Membre.findOne({
-            role: second,
             _id: { $ne: req.params.id },
             archiver: { $ne: true },
-            status: { $ne: 'refusé' }
+            status: { $ne: 'refusé' },
+            $or: [
+              { role: { $in: roleNames } },
+              { roleSecondaire: { $in: roleNames } }
+            ]
           });
           if (dejaPris) {
             return res.status(400).json({
@@ -263,7 +290,10 @@ exports.updateMembre = async (req, res) => {
     // Rotation automatique des rôles Président
     if (req.body.role === 'President' && req.body.role !== membre.role) {
       const oldPresident = await Membre.findOne({ role: 'President', _id: { $ne: req.params.id }, status: { $ne: 'refusé' } });
-      const oldPPI = await Membre.findOne({ role: 'PPI', status: { $ne: 'refusé' } });
+      const oldPPI = await Membre.findOne({
+        role: { $in: roleNamesFor(PPI_ROLE) },
+        status: { $ne: 'refusé' }
+      });
       if (oldPPI) {
         oldPPI.role = 'PP';
         oldPPI.datePriseFonction = new Date();
@@ -274,7 +304,7 @@ exports.updateMembre = async (req, res) => {
         await oldPPI.save();
       }
       if (oldPresident) {
-        oldPresident.role = 'PPI';
+        oldPresident.role = PPI_ROLE;
         oldPresident.datePriseFonction = new Date();
         oldPresident.mandatAnnee = new Date().getFullYear() - 1;
         await oldPresident.save();
@@ -282,7 +312,16 @@ exports.updateMembre = async (req, res) => {
       req.body.mandatAnnee = new Date().getFullYear();
       req.body.datePriseFonction = new Date();
     } else if (req.body.role && UNIQUE_ROLES.includes(req.body.role) && req.body.role !== 'President') {
-      const roleHolder = await Membre.findOne({ role: req.body.role, _id: { $ne: req.params.id }, status: { $ne: 'refusé' } });
+      const roleNames = roleNamesFor(req.body.role);
+      const roleHolder = await Membre.findOne({
+        _id: { $ne: req.params.id },
+        archiver: { $ne: true },
+        status: { $ne: 'refusé' },
+        $or: [
+          { role: { $in: roleNames } },
+          { roleSecondaire: { $in: roleNames } }
+        ]
+      });
       if (roleHolder) {
         return res.status(400).json({
           success: false,
@@ -337,6 +376,8 @@ exports.updateMembre = async (req, res) => {
     if (emailChanged) {
       req.body.isEmailVerified = false;
       req.body.status = 'suspendu';
+    } else if (roleChanged) {
+      req.body.status = membre.status;
     }
 
     // L'adresse de poste est fixée par le rôle et ne peut pas être modifiée
@@ -887,14 +928,19 @@ exports.getAllRoles = async (req, res) => {
       });
     }
 
-    const roles = (await Membre.distinct('role')).filter(role => role !== 'SuperAdmin');
+    const roles = (await Membre.distinct('role'))
+      .filter(role => role !== 'SuperAdmin')
+      .map(normalizeRoleName);
     const roleDocs = await Role.find().lean();
-    const allNames = new Set([...roles, ...roleDocs.map(r => r.name)].filter(name => name !== 'SuperAdmin'));
+    const allNames = new Set(
+      [...roles, ...roleDocs.map(r => normalizeRoleName(r.name))]
+        .filter(name => name !== 'SuperAdmin')
+    );
 
     const rolesWithCount = await Promise.all(
       Array.from(allNames).map(async (name) => ({
         name,
-        count: await Membre.countDocuments({ role: name })
+        count: await Membre.countDocuments({ role: { $in: roleNamesFor(name) } })
       }))
     );
 
@@ -923,7 +969,7 @@ exports.createRole = async (req, res) => {
       });
     }
 
-    const { name } = req.body;
+    const name = normalizeRoleName(String(req.body.name || '').trim());
     if (!name || name.trim().length < 2) {
       return res.status(400).json({
         success: false,
@@ -931,7 +977,7 @@ exports.createRole = async (req, res) => {
       });
     }
 
-    const exists = await Role.findOne({ name: name.trim() });
+    const exists = await Role.findOne({ name: { $in: roleNamesFor(name) } });
     if (exists) {
       return res.status(400).json({
         success: false,
@@ -939,12 +985,12 @@ exports.createRole = async (req, res) => {
       });
     }
 
-    await Role.create({ name: name.trim() });
+    await Role.create({ name });
 
     res.json({
       success: true,
-      message: `✅ Rôle "${name.trim()}" créé`,
-      data: { name: name.trim() }
+      message: `✅ Rôle "${name}" créé`,
+      data: { name }
     });
   } catch (error) {
     console.error('❌ Erreur createRole:', error);
@@ -967,7 +1013,8 @@ exports.renameRole = async (req, res) => {
       });
     }
 
-    const { oldName, newName } = req.body;
+    const oldName = normalizeRoleName(String(req.body.oldName || '').trim());
+    const newName = normalizeRoleName(String(req.body.newName || '').trim());
 
     if (!oldName || !newName) {
       return res.status(400).json({
@@ -983,12 +1030,13 @@ exports.renameRole = async (req, res) => {
       });
     }
 
+    const oldNames = roleNamesFor(oldName);
     const result = await Membre.updateMany(
-      { role: oldName },
+      { role: { $in: oldNames } },
       { $set: { role: newName } }
     );
 
-    await Role.updateOne({ name: oldName }, { name: newName });
+    await Role.updateMany({ name: { $in: oldNames } }, { $set: { name: newName } });
 
     res.json({
       success: true,
@@ -1016,7 +1064,7 @@ exports.deleteRole = async (req, res) => {
       });
     }
 
-    const { role } = req.params;
+    const role = normalizeRoleName(req.params.role);
 
     if (role === 'Membre') {
       return res.status(400).json({
@@ -1025,12 +1073,13 @@ exports.deleteRole = async (req, res) => {
       });
     }
 
+    const roleNames = roleNamesFor(role);
     const result = await Membre.updateMany(
-      { role },
+      { role: { $in: roleNames } },
       { $set: { role: 'Membre' } }
     );
 
-    await Role.deleteOne({ name: role });
+    await Role.deleteMany({ name: { $in: roleNames } });
 
     res.json({
       success: true,
@@ -1069,9 +1118,17 @@ exports.createMembre = async (req, res) => {
     }
 
     // Vérifier unicité du rôle si c'est un rôle unique
-    const targetRole = role || 'Membre';
+    const targetRole = normalizeRoleName(role || 'Membre');
     if (UNIQUE_ROLES.includes(targetRole)) {
-      const roleHolder = await Membre.findOne({ role: targetRole, status: { $ne: 'refusé' } });
+      const roleNames = roleNamesFor(targetRole);
+      const roleHolder = await Membre.findOne({
+        status: { $ne: 'refusé' },
+        archiver: { $ne: true },
+        $or: [
+          { role: { $in: roleNames } },
+          { roleSecondaire: { $in: roleNames } }
+        ]
+      });
       if (roleHolder) {
         return res.status(400).json({
           success: false,
@@ -1128,12 +1185,21 @@ exports.createMembre = async (req, res) => {
 // ============================================================
 exports.getBureauMembers = async (req, res) => {
   try {
-    const roleOrder = { President: 1, 'Conseiller Juridique': 2, 'Past President Immédiat': 3, VPPRE: 4, VPFD: 5, Tresorie: 6, SecretaireGeneral: 7 };
-    const queryRoles = Object.keys(roleOrder);
+    const queryRoles = [
+      'President',
+      'Conseiller Juridique',
+      PPI_ROLE,
+      'VPPRE',
+      'VPFD',
+      'Tresorie',
+      'SecretaireGeneral'
+    ];
+    const roleOrder = Object.fromEntries(queryRoles.map((role, index) => [role, index + 1]));
     console.log('getBureauMembers: querying with roles:', queryRoles);
-    const membres = await Membre.find({ role: { $in: queryRoles }, status: 'actif' })
+    const membres = (await Membre.find({ role: { $in: queryRoles }, status: 'actif' })
       .select('-password -codeValidation -codeValidationExpire -resetPasswordToken -resetPasswordExpires -codeValidationExpire -connaissanceZone -connaissanceJCI -pointsDeveloppement -parrain -urlFacebook -urlLinkedIn -competences -pointsForts -langues -hobbies -association -societe -adresse -situationProfessionnelle -parrainId')
-      .lean();
+      .lean())
+      .map(normalizeMembreRoles);
     console.log('getBureauMembers: found', membres.length);
     
     membres.sort((a, b) => (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9));

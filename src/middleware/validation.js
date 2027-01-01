@@ -67,7 +67,7 @@ const schemas = {
         return null;
       }
     },
-    urlFacebook: { required: false, type: 'url' },
+    urlFacebook: { required: true, type: 'url' },
     urlLinkedIn: { required: false, type: 'url' },
     societe: { required: false, type: 'string', max: 200 },
     hobbies: { required: false, type: 'string', max: 500 },

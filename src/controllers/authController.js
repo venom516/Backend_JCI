@@ -1,6 +1,8 @@
 // backend/src/controllers/authController.js
 
 const Membre = require('../models/Membre');
+const PPI_ROLE = 'Past President Immédiat';
+const LEGACY_PPI_ROLE = 'PPI';
 const jwt = require('jsonwebtoken');
 const validator = require('validator');
 const crypto = require('crypto');
@@ -41,6 +43,14 @@ exports.register = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Tous les champs obligatoires doivent être remplis'
+      });
+    }
+
+    const facebookUrl = typeof urlFacebook === 'string' ? urlFacebook.trim() : '';
+    if (!facebookUrl || !validator.isURL(facebookUrl, { protocols: ['http', 'https'], require_protocol: true })) {
+      return res.status(400).json({
+        success: false,
+        message: 'Veuillez fournir une URL Facebook valide'
       });
     }
 
@@ -128,7 +138,7 @@ exports.register = async (req, res) => {
       sexe: sexe || '',
       situationProfessionnelle: situationProfessionnelle || 'Autre',
       dateNaissance: dateNaissance || undefined,
-      urlFacebook: urlFacebook || '',
+      urlFacebook: facebookUrl,
       urlLinkedIn: urlLinkedIn || '',
       langues: langues || '',
       competences: competences || '',
@@ -429,18 +439,20 @@ exports.login = async (req, res) => {
     const today = new Date();
     const currentYear = today.getFullYear();
 
-    // President → PPI : si mandat > 1 an
+    // President → Past President Immédiat : si mandat > 1 an
     if (membre.role === 'President' && membre.datePriseFonction) {
       const finMandat = new Date(membre.datePriseFonction);
       finMandat.setFullYear(finMandat.getFullYear() + 1);
       if (today >= finMandat) {
-        membre.role = 'PPI';
+        membre.role = PPI_ROLE;
         membre.datePriseFonction = today;
       }
     }
 
-    // PPI → PP : si rôle PPI depuis ≥ 1 an
-    if (membre.role === 'PPI' && membre.datePriseFonction) {
+    if (membre.role === LEGACY_PPI_ROLE) membre.role = PPI_ROLE;
+
+    // Past President Immédiat → PP : si rôle depuis ≥ 1 an
+    if (membre.role === PPI_ROLE && membre.datePriseFonction) {
       const unAn = new Date(membre.datePriseFonction);
       unAn.setFullYear(unAn.getFullYear() + 1);
       if (today >= unAn) {
@@ -449,11 +461,11 @@ exports.login = async (req, res) => {
       }
     }
 
-    // Définir mandatAnnee si President, PPI ou PP et pas encore défini
-    if (['President', 'PPI', 'PP'].includes(membre.role) && !membre.mandatAnnee) {
+    // Définir mandatAnnee si Président, Past President Immédiat ou PP et pas encore défini
+    if (['President', PPI_ROLE, 'PP'].includes(membre.role) && !membre.mandatAnnee) {
       if (membre.role === 'President') {
         membre.mandatAnnee = currentYear;
-      } else if (membre.role === 'PPI') {
+      } else if (membre.role === PPI_ROLE) {
         membre.mandatAnnee = currentYear - 1;
       } else if (membre.role === 'PP') {
         membre.mandatAnnee = currentYear - 2;
@@ -521,7 +533,7 @@ exports.login = async (req, res) => {
       case 'Sénateur':
         roleMessage = '🎖️ Bienvenue Sénateur !';
         break;
-      case 'PPI':
+      case PPI_ROLE:
         roleMessage = '🌟 Bienvenue Past President Immédiat !';
         break;
       case 'PP':
